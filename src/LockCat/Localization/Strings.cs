@@ -16,9 +16,7 @@ public sealed record LocalizedStrings
     public required string Advanced { get; init; }
     public required string CatAppearanceSection { get; init; }
     public required string ShowPet { get; init; }
-    public required string ShowPetDescription { get; init; }
     public required string AlwaysOnTop { get; init; }
-    public required string AlwaysOnTopDescription { get; init; }
     public required string StartupLanguageSection { get; init; }
     public required string StartWithWindows { get; init; }
     public required string InterfaceLanguage { get; init; }
@@ -27,14 +25,10 @@ public sealed record LocalizedStrings
     public required string Cancel { get; init; }
     public required string SaveChanges { get; init; }
     public required string Saved { get; init; }
-    public required string Chinese { get; init; }
-    public required string English { get; init; }
-    public required string Japanese { get; init; }
     public required string HardwareDdc { get; init; }
     public required string WindowsPowerMessage { get; init; }
     public required string RedetectMonitor { get; init; }
     public required string MonitorDetectTitle { get; init; }
-    public required string MonitorAvailable { get; init; }
     public required string MonitorUnavailable { get; init; }
     public required string LockHotkeyInvalidTitle { get; init; }
     public required string UnlockHotkeyInvalidTitle { get; init; }
@@ -71,9 +65,50 @@ public sealed record LocalizedStrings
     public required string PetBubbleHere { get; init; }
     public required string PetBubbleYawn { get; init; }
     public required string PetTripleClickPromptTitle { get; init; }
-    public required string PetTripleClickPromptMessage { get; init; }
     public required string PetTripleClickPromptRemaining { get; init; }
     public required string PetTripleClickPromptLock { get; init; }
+    public required string KeyboardOnly { get; init; }
+    public required string LockAndOff { get; init; }
+    public required string DisplayOnly { get; init; }
+    public required string HotkeyBusy { get; init; }
+    public required string NotReady { get; init; }
+    public required string SaveFailed { get; init; }
+    public required string LockedEdit { get; init; }
+    public required string Dress { get; init; }
+    public required string Done { get; init; }
+    public required string Defaults { get; init; }
+    public required string Small { get; init; }
+    public required string Medium { get; init; }
+    public required string Large { get; init; }
+    public required string PowerTitle { get; init; }
+    public required string MonitorTitle { get; init; }
+    public required string Supported { get; init; }
+    public required string Fallback { get; init; }
+    public required string AllWindows { get; init; }
+    public required string AllHardware { get; init; }
+    public required string QuickMenu { get; init; }
+    public required string TestKey { get; init; }
+    public required string TestHelp { get; init; }
+    public required string TestOk { get; init; }
+    public required string TestFailed { get; init; }
+    public required string RecoveryHint { get; init; }
+    public required string PetHint { get; init; }
+    public required string PetSizeLabel { get; init; }
+    public required string OpacityLabel { get; init; }
+    public required string Skin { get; init; }
+    public required string Orange { get; init; }
+    public required string Black { get; init; }
+    public required string Tuxedo { get; init; }
+    public required string Quiet { get; init; }
+    public required string FindPet { get; init; }
+    public required string PowerHelp { get; init; }
+    public required string LastCommand { get; init; }
+    public required string Displays { get; init; }
+    public required string Detecting { get; init; }
+    public required string Theme { get; init; }
+    public required string Follow { get; init; }
+    public required string Light { get; init; }
+    public required string Dark { get; init; }
     public required string PetTripleClickPromptSkip { get; init; }
 }
 
@@ -112,15 +147,14 @@ public static class Strings
         LockHotkey = "锁定快捷键",
         UnlockHotkey = "恢复快捷键",
         LockBehaviorSection = "锁定行为",
+        PowerHelp = "优先使用 DDC/CI，不支持时改用 Windows。",
         TurnOffMonitor = "锁定时关闭屏幕",
-        TurnOffMonitorDescription = "锁定后自动关闭显示器，不会让系统进入睡眠。",
+        TurnOffMonitorDescription = "关闭显示器，电脑仍正常运行。",
         Advanced = "高级",
         CatAppearanceSection = "小猫外观",
         ShowPet = "显示桌面小猫",
-        ShowPetDescription = "隐藏后可从托盘或设置页重新显示小猫。",
         AlwaysOnTop = "小猫保持置顶",
-        AlwaysOnTopDescription = "让 LockCat 小猫一直显示在其他窗口上方。",
-        StartupLanguageSection = "启动与语言",
+        StartupLanguageSection = "启动与个性化",
         StartWithWindows = "开机自启动",
         InterfaceLanguage = "界面语言",
         Synced = "设置已同步",
@@ -128,14 +162,10 @@ public static class Strings
         Cancel = "取消",
         SaveChanges = "保存更改",
         Saved = "已保存",
-        Chinese = "中文",
-        English = "English",
-        Japanese = "日本語",
-        HardwareDdc = "硬件 DDC/CI",
+        HardwareDdc = "自动选择（推荐）",
         WindowsPowerMessage = "Windows 兼容关屏",
-        RedetectMonitor = "重新检测显示器",
+        RedetectMonitor = "重新检测",
         MonitorDetectTitle = "显示器检测",
-        MonitorAvailable = "DDC/CI 可用：{0}，当前 D6={1}",
         MonitorUnavailable = "当前显示器未报告 DDC/CI 电源控制能力。",
         LockHotkeyInvalidTitle = "锁定快捷键无效",
         UnlockHotkeyInvalidTitle = "恢复快捷键无效",
@@ -172,9 +202,49 @@ public static class Strings
         PetBubbleHere = "在呢",
         PetBubbleYawn = "哈欠",
         PetTripleClickPromptTitle = "三连击锁定",
-        PetTripleClickPromptMessage = "连续点击小猫 3 次，可以让 LockCat 进入锁定。键盘会暂时锁住，屏幕也会按你的设置关闭。",
         PetTripleClickPromptRemaining = "这类提示还会出现 {0} 次。",
         PetTripleClickPromptLock = "这次锁定",
+        KeyboardOnly = "仅锁键盘",
+        LockAndOff = "锁定并关屏",
+        DisplayOnly = "仅关闭屏幕",
+        HotkeyBusy = "无法注册快捷键 {0}，请更换组合或释放占用后重试。",
+        NotReady = "锁定不可用，请检查快捷键或重启 LockCat。",
+        SaveFailed = "保存失败，请检查权限后重试。",
+        LockedEdit = "请先恢复键盘，再更改设置。",
+        Dress = "装扮小猫",
+        Done = "完成",
+        Defaults = "恢复默认",
+        Small = "小",
+        Medium = "标准",
+        Large = "大",
+        PowerTitle = "关屏方式",
+        MonitorTitle = "显示器设置",
+        Supported = "支持 DDC/CI",
+        Fallback = "使用 Windows 兼容模式",
+        AllWindows = "当前将通过 Windows 统一关屏。",
+        AllHardware = "所有显示器均支持 DDC/CI，将优先使用硬件关屏。",
+        QuickMenu = "临时操作",
+        TestKey = "试按恢复键",
+        TestHelp = "请按已保存的恢复键",
+        TestOk = "已收到恢复键",
+        TestFailed = "未收到恢复键",
+        RecoveryHint = "按 {0} 或在托盘选择“恢复”。",
+        PetHint = "也可单击小猫恢复。",
+        PetSizeLabel = "大小",
+        OpacityLabel = "透明度",
+        Skin = "毛色",
+        Orange = "橘猫",
+        Black = "黑猫",
+        Tuxedo = "奶牛猫",
+        Quiet = "安静模式",
+        FindPet = "找回小猫",
+        LastCommand = "最近的电源指令",
+        Displays = "显示器",
+        Detecting = "正在检测…",
+        Theme = "界面主题",
+        Follow = "跟随系统",
+        Light = "浅色",
+        Dark = "深色",
         PetTripleClickPromptSkip = "这次不锁"
     };
 
@@ -187,16 +257,15 @@ public static class Strings
         ShortcutDescription = "Click a keycap to reset the key combo.",
         LockHotkey = "Lock shortcut",
         UnlockHotkey = "Recovery shortcut",
-        LockBehaviorSection = "Lock Behavior",
+        LockBehaviorSection = "Lock behavior",
+        PowerHelp = "Use DDC/CI first, then Windows if needed.",
         TurnOffMonitor = "Turn off screen when locked",
-        TurnOffMonitorDescription = "Turns off the display after locking without putting Windows to sleep.",
+        TurnOffMonitorDescription = "The computer keeps running with the display off.",
         Advanced = "Advanced",
         CatAppearanceSection = "Cat Appearance",
         ShowPet = "Show desktop cat",
-        ShowPetDescription = "When hidden, you can show the cat again from the tray or settings.",
         AlwaysOnTop = "Keep cat on top",
-        AlwaysOnTopDescription = "Keep the LockCat companion above other windows.",
-        StartupLanguageSection = "Startup & Language",
+        StartupLanguageSection = "Startup & personalization",
         StartWithWindows = "Start with Windows",
         InterfaceLanguage = "Interface language",
         Synced = "Settings synced",
@@ -204,13 +273,10 @@ public static class Strings
         Cancel = "Cancel",
         SaveChanges = "Save Changes",
         Saved = "Saved",
-        Chinese = "中文",
-        Japanese = "日本語",
-        HardwareDdc = "Hardware DDC/CI",
+        HardwareDdc = "Automatic (recommended)",
         WindowsPowerMessage = "Windows screen-off",
-        RedetectMonitor = "Redetect monitor",
+        RedetectMonitor = "Detect again",
         MonitorDetectTitle = "Monitor Detection",
-        MonitorAvailable = "DDC/CI available: {0}, current D6={1}",
         MonitorUnavailable = "The current monitor does not report DDC/CI power-control support.",
         LockHotkeyInvalidTitle = "Invalid lock shortcut",
         UnlockHotkeyInvalidTitle = "Invalid recovery shortcut",
@@ -247,9 +313,49 @@ public static class Strings
         PetBubbleHere = "Here",
         PetBubbleYawn = "Yawn",
         PetTripleClickPromptTitle = "Triple-click lock",
-        PetTripleClickPromptMessage = "Click the cat 3 times in a row to ask LockCat to lock. The keyboard will pause, and the screen follows your lock setting.",
         PetTripleClickPromptRemaining = "This hint will appear {0} more time(s).",
         PetTripleClickPromptLock = "Lock this time",
+        KeyboardOnly = "Lock keyboard only",
+        LockAndOff = "Lock and turn off display",
+        DisplayOnly = "Turn off display only",
+        HotkeyBusy = "Cannot register {0}. Choose another shortcut or free it and retry.",
+        NotReady = "Locking unavailable. Check your shortcuts or restart LockCat.",
+        SaveFailed = "Cannot save. Check permissions and retry.",
+        LockedEdit = "Unlock the keyboard before changing settings.",
+        Dress = "Customize cat",
+        Done = "Done",
+        Defaults = "Reset to defaults",
+        Small = "Small",
+        Medium = "Standard",
+        Large = "Large",
+        PowerTitle = "Display power",
+        MonitorTitle = "Display settings",
+        Supported = "DDC/CI supported",
+        Fallback = "Windows compatibility mode",
+        AllWindows = "Windows will turn off all displays.",
+        AllHardware = "All displays support DDC/CI. Hardware controls will be tried first.",
+        QuickMenu = "Quick actions",
+        TestKey = "Test recovery key",
+        TestHelp = "Press the saved shortcut",
+        TestOk = "Shortcut received",
+        TestFailed = "No shortcut received",
+        RecoveryHint = "Press {0} or select Restore in the tray.",
+        PetHint = "You can also click the cat.",
+        PetSizeLabel = "Size",
+        OpacityLabel = "Opacity",
+        Skin = "Coat",
+        Orange = "Ginger",
+        Black = "Black",
+        Tuxedo = "Tuxedo",
+        Quiet = "Quiet mode",
+        FindPet = "Bring cat back",
+        LastCommand = "Last power command",
+        Displays = "Display",
+        Detecting = "Checking…",
+        Theme = "Theme",
+        Follow = "System",
+        Light = "Light",
+        Dark = "Dark",
         PetTripleClickPromptSkip = "Not this time"
     };
 
@@ -263,27 +369,25 @@ public static class Strings
         LockHotkey = "ロック用ショートカット",
         UnlockHotkey = "復帰用ショートカット",
         LockBehaviorSection = "ロック動作",
+        PowerHelp = "DDC/CI 非対応時は Windows で消灯。",
         TurnOffMonitor = "ロック時に画面をオフ",
-        TurnOffMonitorDescription = "ロック後にディスプレイをオフにします。Windows はスリープしません。",
+        TurnOffMonitorDescription = "画面を消しても PC は動作を続けます。",
         Advanced = "詳細",
         CatAppearanceSection = "猫の表示",
         ShowPet = "デスクトップの猫を表示",
-        ShowPetDescription = "非表示にしても、トレイや設定から再表示できます。",
         AlwaysOnTop = "猫を最前面に表示",
-        AlwaysOnTopDescription = "LockCat の猫をほかのウィンドウより前に表示します。",
-        StartupLanguageSection = "起動と言語",
+        StartupLanguageSection = "起動とカスタマイズ",
         StartWithWindows = "Windows 起動時に開始",
         InterfaceLanguage = "表示言語",
         Synced = "設定は同期済み",
-        UnsavedChanges = "未保存の変更があります",
+        UnsavedChanges = "変更未保存",
         Cancel = "キャンセル",
         SaveChanges = "変更を保存",
         Saved = "保存しました",
-        HardwareDdc = "ハードウェア DDC/CI",
+        HardwareDdc = "自動選択（推奨）",
         WindowsPowerMessage = "Windows 互換の画面オフ",
-        RedetectMonitor = "モニターを再検出",
+        RedetectMonitor = "再検出",
         MonitorDetectTitle = "モニター検出",
-        MonitorAvailable = "DDC/CI 利用可：{0}、現在の D6={1}",
         MonitorUnavailable = "現在のモニターは DDC/CI 電源制御に対応していません。",
         LockHotkeyInvalidTitle = "ロック用ショートカットが無効です",
         UnlockHotkeyInvalidTitle = "復帰用ショートカットが無効です",
@@ -320,9 +424,49 @@ public static class Strings
         PetBubbleHere = "いるよ",
         PetBubbleYawn = "あくび",
         PetTripleClickPromptTitle = "3 回クリックでロック",
-        PetTripleClickPromptMessage = "小猫を続けて 3 回クリックすると、LockCat がロックします。キーボードは一時的に止まり、画面は設定に従ってオフになります。",
         PetTripleClickPromptRemaining = "この案内はあと {0} 回表示されます。",
         PetTripleClickPromptLock = "今回はロック",
+        KeyboardOnly = "キーボードのみロック",
+        LockAndOff = "ロックして画面をオフ",
+        DisplayOnly = "画面のみオフ",
+        HotkeyBusy = "{0} を登録できません。他のキーを選択するか、競合を解消してください。",
+        NotReady = "ロック不可。キーを確認するか再起動してください。",
+        SaveFailed = "保存できません。アクセス権を確認してください。",
+        LockedEdit = "設定の変更前にロックを解除してください。",
+        Dress = "猫の着せ替え",
+        Done = "完了",
+        Defaults = "初期設定に戻す",
+        Small = "小",
+        Medium = "標準",
+        Large = "大",
+        PowerTitle = "画面の電源制御",
+        MonitorTitle = "モニター設定",
+        Supported = "DDC/CI 対応",
+        Fallback = "Windows 互換モード",
+        AllWindows = "Windows ですべての画面を消灯します。",
+        AllHardware = "すべての画面で DDC/CI を優先します。",
+        QuickMenu = "一時操作",
+        TestKey = "復帰キーのテスト",
+        TestHelp = "登録済みの復帰キーを押してください",
+        TestOk = "復帰キーを確認しました",
+        TestFailed = "キーを確認できませんでした",
+        RecoveryHint = "{0} またはトレイの復帰で解除できます。",
+        PetHint = "猫をクリックしても解除できます。",
+        PetSizeLabel = "大きさ",
+        OpacityLabel = "不透明度",
+        Skin = "毛色",
+        Orange = "茶トラ",
+        Black = "黒猫",
+        Tuxedo = "白黒猫",
+        Quiet = "静音モード",
+        FindPet = "猫を呼び戻す",
+        LastCommand = "直近の電源指令",
+        Displays = "画面",
+        Detecting = "確認中…",
+        Theme = "テーマ",
+        Follow = "システム",
+        Light = "ライト",
+        Dark = "ダーク",
         PetTripleClickPromptSkip = "今回はしない"
     };
 }

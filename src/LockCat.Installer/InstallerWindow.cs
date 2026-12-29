@@ -38,6 +38,18 @@ public sealed class InstallerWindow : PixelSetupWindow
             || (!SetupOperations.HasFlag(args, "--no-startup") && SetupOperations.HasFlag(args, "--start-with-windows"));
         _addStartMenuShortcut = SetupOperations.HasFlag(args, "--start-menu");
         _launchNow = SetupOperations.HasFlag(args, "--launch-after-install");
+        if (!SetupOperations.HasFlag(args, "--elevated") &&
+            File.Exists(Path.Combine(_installDirectory, SetupOperations.ManifestFile)))
+        {
+            using var run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+            _startWithWindows |= !SetupOperations.HasFlag(args, "--no-startup") &&
+                run?.GetValue("LockCat") is string;
+            _desktopShortcut = !SetupOperations.HasFlag(args, "--no-desktop-shortcut") &&
+                (SetupOperations.HasFlag(args, "--desktop-shortcut") ||
+                 File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "LockCat.lnk")));
+            _addStartMenuShortcut |= File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+                "Programs", "LockCat", "LockCat.lnk"));
+        }
         ShowWelcome();
     }
 
@@ -81,7 +93,7 @@ public sealed class InstallerWindow : PixelSetupWindow
         noteText.Margin = new Thickness(12, 0, 0, 0);
         note.Children.Add(noteText);
         right.Children.Add(note);
-        TextBlock version = Text(Texts.Version, 17, FontWeights.SemiBold, "#A89480");
+        TextBlock version = Text(Texts.Version, 17, FontWeights.SemiBold, "#72523A");
         version.Margin = new Thickness(0, 24, 0, 0);
         right.Children.Add(version);
 

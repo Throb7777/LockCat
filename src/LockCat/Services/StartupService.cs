@@ -15,10 +15,44 @@ public sealed class StartupService
         return key?.GetValue(ValueName) is string;
     }
 
-    public void SetEnabled(bool enabled)
+    public void SaveWithStartup(bool enabled, Action save)
     {
-        using RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKeyPath);
+        if (enabled == IsEnabled())
+        {
+            save();
+            return;
+        }
 
+        using RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKeyPath);
+        var previous = new[] { ValueName, LegacyValueName }.Select(name =>
+        {
+            object? value = key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+            return (name, value, kind: value is null ? RegistryValueKind.None : key.GetValueKind(name));
+        }).ToArray();
+        try
+        {
+            SetEnabled(key, enabled);
+            save();
+        }
+        catch
+        {
+            foreach (var (name, value, kind) in previous)
+            {
+                if (value is null)
+                {
+                    key.DeleteValue(name, throwOnMissingValue: false);
+                }
+                else
+                {
+                    key.SetValue(name, value, kind);
+                }
+            }
+            throw;
+        }
+    }
+
+    private static void SetEnabled(RegistryKey key, bool enabled)
+    {
         if (!enabled)
         {
             key.DeleteValue(ValueName, throwOnMissingValue: false);

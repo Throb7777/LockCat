@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <Version>1.1.0</Version>
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -21,7 +22,8 @@
     <Resource Include="..\LockCat\Assets\Fonts\fusion-pixel-12px-proportional-zh_hans.ttf" Link="Assets\Fonts\fusion-pixel-12px-proportional-zh_hans.ttf" />
   </ItemGroup>
   <ItemGroup Condition="'$(PayloadSourceDir)' != ''">
-    <EmbeddedResource Include="$(PayloadSourceDir)\**\*" LogicalName="LockCatBundle/Payload/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- Keep files like README.ja.md in the main assembly for bundle extraction. -->
+    <EmbeddedResource Include="$(PayloadSourceDir)\**\*" WithCulture="false" LogicalName="LockCatBundle/Payload/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(UninstallerBundlePath)" LogicalName="LockCatBundle/LockCatUninstaller.exe" Condition="'$(UninstallerBundlePath)' != '' And Exists('$(UninstallerBundlePath)')" />
   </ItemGroup>
 </Project>

@@ -52,6 +52,14 @@ public static class SetupOperations
 
     public static string DefaultInstallDirectory()
     {
+        using RegistryKey? installed = Registry.CurrentUser.OpenSubKey(UninstallKeyPath);
+        if (installed?.GetValue("InstallLocation") is string directory &&
+            Path.IsPathFullyQualified(directory) &&
+            File.Exists(Path.Combine(directory, MainExecutable)) &&
+            File.Exists(Path.Combine(directory, ManifestFile)))
+        {
+            return directory;
+        }
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), ProductName);
     }
 
@@ -96,11 +104,23 @@ public static class SetupOperations
         await Task.Run(() =>
         {
             string installDirectory = NormalizeInstallDirectoryForInstall(options.InstallDirectory);
+            string target = Path.Combine(installDirectory, MainExecutable);
+            if (File.Exists(target))
+            {
+                try
+                {
+                    using var check = File.Open(target, FileMode.Open, FileAccess.Write, FileShare.None);
+                }
+                catch (IOException ex)
+                {
+                    throw new IOException(SetupText.Current().RunningLine, ex);
+                }
+            }
             List<string> installedFiles = [];
             SortedSet<string> installedDirectories = new(PathComparer);
 
             cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report(new SetupProgress(8, "Preparing folders"));
+            progress?.Report(new SetupProgress(8, SetupText.Current().PreparingFolders));
             Directory.CreateDirectory(installDirectory);
 
             if (!Directory.Exists(options.PayloadDirectory))
@@ -109,7 +129,7 @@ public static class SetupOperations
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report(new SetupProgress(24, "Copying files"));
+            progress?.Report(new SetupProgress(24, SetupText.Current().CopyingFiles));
             CopyDirectory(options.PayloadDirectory, installDirectory, installedFiles, installedDirectories, cancellationToken);
 
             if (File.Exists(options.UninstallerPath))
@@ -126,7 +146,7 @@ public static class SetupOperations
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report(new SetupProgress(52, "Creating shortcuts"));
+            progress?.Report(new SetupProgress(52, SetupText.Current().CreatingShortcuts));
             if (options.CreateDesktopShortcut)
             {
                 CreateShortcut(
@@ -153,12 +173,12 @@ public static class SetupOperations
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report(new SetupProgress(72, "Writing settings"));
+            progress?.Report(new SetupProgress(72, SetupText.Current().WritingSettings));
             SetStartup(options.StartWithWindows, installedExe);
             WriteUninstallEntry(installDirectory);
             WriteManifest(options, installDirectory, installedFiles, installedDirectories);
 
-            progress?.Report(new SetupProgress(100, "Complete"));
+            progress?.Report(new SetupProgress(100, SetupText.Current().InstallCompleteTitle));
         }, cancellationToken);
     }
 
@@ -167,25 +187,27 @@ public static class SetupOperations
         await Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report(new SetupProgress(10, "Closing LockCat"));
+            progress?.Report(new SetupProgress(10, SetupText.Current().ClosingApp));
             CloseRunningLockCat(options.InstallDirectory);
 
             cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report(new SetupProgress(28, "Removing shortcuts"));
+            progress?.Report(new SetupProgress(28, SetupText.Current().RemovingShortcuts));
             DeleteIfExists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "LockCat.lnk"));
             string startMenuDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", "LockCat");
             if (Directory.Exists(startMenuDir))
             {
-                Directory.Delete(startMenuDir, recursive: true);
+                DeleteIfExists(Path.Combine(startMenuDir, "LockCat.lnk"));
+                DeleteIfExists(Path.Combine(startMenuDir, "Uninstall LockCat.lnk"));
+                DeleteDirectoryIfEmpty(startMenuDir);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report(new SetupProgress(48, "Removing registry entries"));
+            progress?.Report(new SetupProgress(48, SetupText.Current().RemovingEntries));
             SetStartup(false, string.Empty);
             DeleteUninstallEntry();
 
             cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report(new SetupProgress(72, "Removing files"));
+            progress?.Report(new SetupProgress(72, SetupText.Current().RemovingFiles));
             DeleteInstallDirectory(options.InstallDirectory);
 
             if (!options.KeepSettings)
@@ -193,11 +215,12 @@ public static class SetupOperations
                 string settingsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LockCat");
                 if (Directory.Exists(settingsDir))
                 {
-                    Directory.Delete(settingsDir, recursive: true);
+                    DeleteIfExists(Path.Combine(settingsDir, "settings.json"));
+                    DeleteDirectoryIfEmpty(settingsDir);
                 }
             }
 
-            progress?.Report(new SetupProgress(100, "Complete"));
+            progress?.Report(new SetupProgress(100, SetupText.Current().UninstallCompleteTitle));
         }, cancellationToken);
     }
 

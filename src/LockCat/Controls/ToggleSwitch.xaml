@@ -35,19 +35,15 @@
                    Stretch="None"
                    RenderOptions.BitmapScalingMode="NearestNeighbor"
                    Opacity="0"/>
-            <Image x:Name="ThumbImage"
-                   Source="pack://application:,,,/LockCat;component/Assets/Pixel/target-toggle-thumb.png"
-                   Width="46"
-                   Height="47"
-                   HorizontalAlignment="Left"
-                   VerticalAlignment="Center"
-                   Stretch="None"
-                   RenderOptions.BitmapScalingMode="NearestNeighbor"
-                   SnapsToDevicePixels="True">
-                <Image.RenderTransform>
+            <Grid Width="46" Height="45" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <Grid.RenderTransform>
                     <TranslateTransform x:Name="ThumbTransform"/>
-                </Image.RenderTransform>
-            </Image>
+                </Grid.RenderTransform>
+                <Border CornerRadius="10" Width="41" Height="41" Background="#835127" Margin="2,3,0,0"/>
+                <Border CornerRadius="10" Width="41" Height="41" Background="#FFFDF4" BorderBrush="#E7A032" BorderThickness="2" Margin="0,0,2,3">
+                    <Image Source="/LockCat;component/Assets/Pixel/ref-title-cat.png" Width="30" Height="26"/>
+                </Border>
+            </Grid>
         </Grid>
     </Grid>
 </UserControl>

@@ -24,6 +24,8 @@ public abstract class PixelSetupWindow : Window
         _pixelFont = new FontFamily(new Uri("pack://application:,,,/", UriKind.Absolute), "./Assets/Fonts/#Fusion Pixel 12px Prop zh_hans");
 
         Title = title;
+        UseLayoutRounding = true;
+        SnapsToDevicePixels = true;
         Width = 960;
         Height = 640;
         MinWidth = 960;
@@ -31,7 +33,7 @@ public abstract class PixelSetupWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ResizeMode = ResizeMode.NoResize;
         WindowStyle = WindowStyle.None;
-        Background = Brush("#FFF9EF");
+        Background = Brush("#FFF4DF");
         Icon = Bitmap(iconPath);
         FontFamily = _pixelFont;
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
@@ -39,7 +41,7 @@ public abstract class PixelSetupWindow : Window
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;
 
-        _root.Background = Brush("#FFF9EF");
+        _root.Background = Brush("#FFF4DF");
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(64) });
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(106) });
@@ -89,7 +91,7 @@ public abstract class PixelSetupWindow : Window
             FontSize = 20,
             FontWeight = FontWeights.Black,
             Foreground = Brush("#3B2114"),
-            Background = primary ? Brush("#FFD15A") : Brush("#FFFFF8"),
+            Background = primary ? Brush("#FFD15A") : Brush("#FFFCF1"),
             BorderBrush = Brush("#7A4C24"),
             BorderThickness = new Thickness(2),
             Cursor = System.Windows.Input.Cursors.Hand,
@@ -119,7 +121,7 @@ public abstract class PixelSetupWindow : Window
             FontFamily = _pixelFont,
             FontSize = 17,
             FontWeight = FontWeights.Bold,
-            Foreground = Brush("#C17A15"),
+            Foreground = Brush("#87490D"),
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
             Cursor = System.Windows.Input.Cursors.Hand
@@ -296,7 +298,7 @@ public abstract class PixelSetupWindow : Window
         {
             Width = 390,
             Height = 28,
-            Background = Brush("#FFFFF8"),
+            Background = Brush("#FFFCF1"),
             BorderBrush = Brush("#7A4C24"),
             BorderThickness = new Thickness(2),
             Child = track
@@ -329,7 +331,7 @@ public abstract class PixelSetupWindow : Window
             Height = 24,
             BorderBrush = Brush("#C69B66"),
             BorderThickness = new Thickness(2),
-            Background = initial ? Brush("#FFD15A") : Brush("#FFFFF8"),
+            Background = initial ? Brush("#FFD15A") : Brush("#FFFCF1"),
             VerticalAlignment = VerticalAlignment.Top
         };
         TextBlock mark = Text("OK", 11, FontWeights.Black);
@@ -343,7 +345,7 @@ public abstract class PixelSetupWindow : Window
         labels.Children.Add(Text(text, 19, FontWeights.Bold));
         if (!string.IsNullOrWhiteSpace(help))
         {
-            TextBlock helpText = Text(help, 14, FontWeights.SemiBold, "#8A715B");
+            TextBlock helpText = Text(help, 14, FontWeights.SemiBold, "#72523A");
             helpText.Margin = new Thickness(0, 8, 0, 0);
             labels.Children.Add(helpText);
         }
@@ -353,7 +355,7 @@ public abstract class PixelSetupWindow : Window
         row.MouseLeftButtonUp += (_, _) =>
         {
             isChecked = !isChecked;
-            square.Background = isChecked ? Brush("#FFD15A") : Brush("#FFFFF8");
+            square.Background = isChecked ? Brush("#FFD15A") : Brush("#FFFCF1");
             mark.Visibility = isChecked ? Visibility.Visible : Visibility.Collapsed;
             changed(isChecked);
         };
@@ -413,7 +415,7 @@ public abstract class PixelSetupWindow : Window
         {
             BorderBrush = Brush("#E6C99B"),
             BorderThickness = new Thickness(0, 0, 0, 1),
-            Background = Brush("#FFFFF8")
+            Background = Brush("#FFFCF1")
         };
         Grid grid = new();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -438,7 +440,6 @@ public abstract class PixelSetupWindow : Window
             Margin = new Thickness(0, 0, 24, 0)
         };
         controls.Children.Add(ChromeButton("minimize", (_, _) => WindowState = WindowState.Minimized));
-        controls.Children.Add(ChromeButton("maximize", (_, _) => { }));
         controls.Children.Add(ChromeButton("close", (_, _) => ExitSetup()));
         Grid.SetColumn(controls, 1);
         grid.Children.Add(controls);
@@ -464,6 +465,7 @@ public abstract class PixelSetupWindow : Window
             BorderThickness = new Thickness(0),
             Cursor = System.Windows.Input.Cursors.Hand
         };
+        System.Windows.Automation.AutomationProperties.SetName(button, kind);
         button.Click += click;
         return button;
     }
@@ -479,13 +481,6 @@ public abstract class PixelSetupWindow : Window
         if (kind == "minimize")
         {
             canvas.Children.Add(PixelRect(3, 12, 16, 3));
-        }
-        else if (kind == "maximize")
-        {
-            canvas.Children.Add(PixelRect(4, 4, 14, 3));
-            canvas.Children.Add(PixelRect(4, 15, 14, 3));
-            canvas.Children.Add(PixelRect(4, 4, 3, 14));
-            canvas.Children.Add(PixelRect(15, 4, 3, 14));
         }
         else
         {

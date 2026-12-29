@@ -25,6 +25,12 @@ public sealed record SetupTexts
     public required string LaunchAfterInstall { get; init; }
     public required string UninstallEntryInfo { get; init; }
     public required string InstallingTitle { get; init; }
+    public required string PreparingFolders { get; init; }
+    public required string CreatingShortcuts { get; init; }
+    public required string WritingSettings { get; init; }
+    public required string ClosingApp { get; init; }
+    public required string RemovingShortcuts { get; init; }
+    public required string RemovingEntries { get; init; }
     public required string CopyingFiles { get; init; }
     public required string InstallingNote { get; init; }
     public required string ViewInstallDetails { get; init; }
@@ -67,7 +73,7 @@ public sealed record SetupTexts
 public static class SetupText
 {
     public const string AppName = "LockCat";
-    public const string Version = "1.0.0";
+    public const string Version = "1.1.0";
 
     public static SetupTexts Current()
     {
@@ -83,6 +89,12 @@ public static class SetupText
     private static readonly SetupTexts Chinese = new()
     {
         Language = "zh-CN",
+        PreparingFolders = "准备安装目录",
+        CreatingShortcuts = "创建快捷方式",
+        WritingSettings = "写入设置",
+        ClosingApp = "关闭 LockCat",
+        RemovingShortcuts = "移除快捷方式",
+        RemovingEntries = "清理注册信息",
         InstallerTitle = "LockCat 安装向导",
         UninstallerTitle = "LockCat 卸载向导",
         WelcomeTitle = "欢迎使用 LockCat",
@@ -145,6 +157,12 @@ public static class SetupText
     private static readonly SetupTexts English = Chinese with
     {
         Language = "en-US",
+        PreparingFolders = "Preparing folders",
+        CreatingShortcuts = "Creating shortcuts",
+        WritingSettings = "Writing settings",
+        ClosingApp = "Closing LockCat",
+        RemovingShortcuts = "Removing shortcuts",
+        RemovingEntries = "Removing registry entries",
         InstallerTitle = "LockCat Setup",
         UninstallerTitle = "LockCat Uninstall",
         WelcomeTitle = "Welcome to LockCat",
@@ -207,6 +225,12 @@ public static class SetupText
     private static readonly SetupTexts Japanese = Chinese with
     {
         Language = "ja-JP",
+        PreparingFolders = "フォルダーを準備中",
+        CreatingShortcuts = "ショートカットを作成中",
+        WritingSettings = "設定を保存中",
+        ClosingApp = "LockCat を終了中",
+        RemovingShortcuts = "ショートカットを削除中",
+        RemovingEntries = "登録情報を削除中",
         InstallerTitle = "LockCat セットアップ",
         UninstallerTitle = "LockCat アンインストール",
         WelcomeTitle = "LockCat へようこそ",

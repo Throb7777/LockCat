@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <Version>1.1.0</Version>
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -14,42 +15,22 @@
   <ItemGroup>
     <Resource Include="Assets\Icons\LockCat.ico" />
     <Resource Include="Assets\Pixel\cat-avatar-48.png" />
-    <Resource Include="Assets\Pixel\cat-title-20.png" />
     <Resource Include="Assets\Pixel\cat-mini-24.png" />
     <Resource Include="Assets\Pixel\paw-16.png" />
-    <Resource Include="Assets\Pixel\sparkle-12.png" />
     <Resource Include="Assets\Pixel\icon-keyboard-24.png" />
     <Resource Include="Assets\Pixel\icon-lock-24.png" />
     <Resource Include="Assets\Pixel\icon-gear-24.png" />
-    <Resource Include="Assets\Pixel\ref-wordmark-lockcat.png" />
     <Resource Include="Assets\Pixel\ref-title-cat.png" />
-    <Resource Include="Assets\Pixel\ref-avatar-frame.png" />
-    <Resource Include="Assets\Pixel\ref-icon-tile-keyboard.png" />
-    <Resource Include="Assets\Pixel\ref-icon-tile-lock.png" />
-    <Resource Include="Assets\Pixel\ref-icon-tile-cat.png" />
-    <Resource Include="Assets\Pixel\ref-icon-tile-gear.png" />
-    <Resource Include="Assets\Pixel\ref-paw-subtitle.png" />
-    <Resource Include="Assets\Pixel\ref-paw-save.png" />
-    <Resource Include="Assets\Pixel\ref-sparkle.png" />
     <Resource Include="Assets\Pixel\target-logo.png" />
     <Resource Include="Assets\Pixel\target-peeking-cat.png" />
     <Resource Include="Assets\Pixel\target-tile-keyboard.png" />
     <Resource Include="Assets\Pixel\target-tile-lock.png" />
     <Resource Include="Assets\Pixel\target-tile-cat.png" />
     <Resource Include="Assets\Pixel\target-tile-gear.png" />
-    <Resource Include="Assets\Pixel\target-keycap-bg.png" />
-    <Resource Include="Assets\Pixel\target-keycap-bg-clean.png" />
     <Resource Include="Assets\Pixel\target-button-normal-bg.png" />
     <Resource Include="Assets\Pixel\target-button-primary-bg.png" />
-    <Resource Include="Assets\Pixel\target-toggle-on.png" />
-    <Resource Include="Assets\Pixel\target-toggle-off.png" />
-    <Resource Include="Assets\Pixel\target-toggle-track-on.png" />
-    <Resource Include="Assets\Pixel\target-toggle-track-off.png" />
-    <Resource Include="Assets\Pixel\target-toggle-track-on-clean.png" />
-    <Resource Include="Assets\Pixel\target-toggle-track-off-clean.png" />
     <Resource Include="Assets\Pixel\target-toggle-track-on-final.png" />
     <Resource Include="Assets\Pixel\target-toggle-track-off-final.png" />
-    <Resource Include="Assets\Pixel\target-toggle-thumb.png" />
     <Resource Include="Assets\Pixel\target-keycap-bg-soft.png" />
     <Resource Include="Assets\Pixel\target-paw-bullet.png" />
     <Resource Include="Assets\Pixel\target-footer-paw.png" />
@@ -58,6 +39,12 @@
     <Resource Include="Assets\Pixel\target-footer-paw-small.png" />
     <Resource Include="Assets\Pixel\target-footer-paw-button.png" />
     <Resource Include="Assets\Pixel\target-sparkle-small.png" />
+    <Resource Include="Assets\Pixel\dress-window.png" />
+    <Resource Include="Assets\Pixel\display-sleep.png" />
+    <Resource Include="Assets\Pixel\monitor-icons.png" />
+    <Resource Include="Assets\Pixel\coat-faces.png" />
+    <Resource Include="Assets\Cat\Sprites\cat-rest.png" />
+    <Resource Include="Assets\Cat\Sprites\cat-roll.png" />
     <Resource Include="Assets\Cat\Sprites\cat-idle.png" />
     <Resource Include="Assets\Cat\Sprites\cat-sit.png" />
     <Resource Include="Assets\Cat\Sprites\cat-wave.png" />

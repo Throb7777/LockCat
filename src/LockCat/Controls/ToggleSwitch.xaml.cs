@@ -34,7 +34,7 @@ public partial class ToggleSwitch : System.Windows.Controls.UserControl
     private static void OnIsCheckedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         ToggleSwitch toggle = (ToggleSwitch)d;
-        toggle.UpdateVisual(animated: true);
+        toggle.UpdateVisual(animated: toggle.IsLoaded);
         toggle.CheckedChanged?.Invoke(toggle, EventArgs.Empty);
     }
 
@@ -50,7 +50,13 @@ public partial class ToggleSwitch : System.Windows.Controls.UserControl
             return;
         }
 
-        double duration = animated ? 210 : 0;
+        if (!animated)
+        {
+            OnTrackImage.BeginAnimation(OpacityProperty, null);
+            OffTrackImage.BeginAnimation(OpacityProperty, null);
+            ThumbTransform.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, null);
+        }
+        double duration = animated ? 155 : 0;
         Ease(OnTrackImage, OpacityProperty, IsChecked ? 1 : 0, duration);
         Ease(OffTrackImage, OpacityProperty, IsChecked ? 0 : 1, duration);
         Ease(ThumbTransform, System.Windows.Media.TranslateTransform.XProperty, IsChecked ? CheckedThumbX : 0, duration);
@@ -93,9 +99,16 @@ public partial class ToggleSwitch : System.Windows.Controls.UserControl
 
     private void ToggleSwitch_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
+        if (!IsMouseCaptured)
+        {
+            return;
+        }
         ReleaseMouseCapture();
         Ease(PressTransform, System.Windows.Media.TranslateTransform.YProperty, 0, 90);
-        Toggle();
+        if (IsMouseOver)
+        {
+            Toggle();
+        }
         e.Handled = true;
     }
 
@@ -109,7 +122,7 @@ public partial class ToggleSwitch : System.Windows.Controls.UserControl
 
     private void ToggleSwitch_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key is Key.Space or Key.Enter)
+        if (!e.IsRepeat && e.Key is Key.Space or Key.Enter)
         {
             Ease(PressTransform, System.Windows.Media.TranslateTransform.YProperty, 2, 45);
             Toggle();

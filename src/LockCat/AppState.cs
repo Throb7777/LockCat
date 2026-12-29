@@ -6,53 +6,55 @@ namespace LockPig;
 public sealed class AppState
 {
     private AppSettings _settings;
-    private readonly KeyboardHookService _keyboardHookService;
-    private readonly MonitorService _monitorService;
-    private readonly DdcMonitorService _ddcMonitorService;
-    private bool _hardwareMonitorOffActive;
+    private readonly KeyboardHookService _keyboard;
+    private readonly MonitorService _monitor;
+    private readonly HotkeyService _hotkeys;
+    private bool _screenOff;
 
-    public AppState(AppSettings settings, KeyboardHookService keyboardHookService, MonitorService monitorService, DdcMonitorService ddcMonitorService)
+    public AppState(AppSettings settings, KeyboardHookService keyboard, MonitorService monitor, HotkeyService hotkeys)
     {
         _settings = settings;
-        _keyboardHookService = keyboardHookService;
-        _monitorService = monitorService;
-        _ddcMonitorService = ddcMonitorService;
+        _keyboard = keyboard;
+        _monitor = monitor;
+        _hotkeys = hotkeys;
     }
 
     public LockState CurrentState { get; private set; } = LockState.Normal;
-
+    public bool DisableMonitorOff { get; init; }
+    public bool Ready => _keyboard.IsReady && _hotkeys.Ready;
     public event Action<LockState>? StateChanged;
+    public event Action? LockUnavailable;
 
-    public void ApplySettings(AppSettings settings)
-    {
-        _settings = settings;
-    }
+    public void ApplySettings(AppSettings settings) => _settings = settings;
 
-    public void Lock()
+    public void Lock(bool? turnOff = null)
     {
         if (CurrentState == LockState.Locked)
         {
             return;
         }
-
-        CurrentState = LockState.Locked;
-        _keyboardHookService.SetLocked(true);
-        StateChanged?.Invoke(CurrentState);
-
-        if (_settings.TurnOffMonitorOnLock)
+        if (!Ready)
         {
-            if (_settings.MonitorPowerMode == MonitorPowerMode.HardwareDdc)
-            {
-                _hardwareMonitorOffActive = _ddcMonitorService.TryTurnOffHardware();
-                if (!_hardwareMonitorOffActive)
-                {
-                    _monitorService.TurnOff();
-                }
-            }
-            else
-            {
-                _monitorService.TurnOff();
-            }
+            LockUnavailable?.Invoke();
+            return;
+        }
+
+        _screenOff = !DisableMonitorOff && (turnOff ?? _settings.TurnOffMonitorOnLock);
+
+        _keyboard.SetLocked(true);
+        CurrentState = LockState.Locked;
+        StateChanged?.Invoke(CurrentState);
+        if (_screenOff)
+        {
+            _monitor.TurnOff(_settings.MonitorPowerMode);
+        }
+    }
+
+    public void DisplayOnly()
+    {
+        if (!DisableMonitorOff && CurrentState == LockState.Normal)
+        {
+            _monitor.DisplayOnly();
         }
     }
 
@@ -63,18 +65,13 @@ public sealed class AppState
             return;
         }
 
-        bool shouldWakeHardware = _hardwareMonitorOffActive || _settings.MonitorPowerMode == MonitorPowerMode.HardwareDdc;
-        _hardwareMonitorOffActive = false;
-
-        _keyboardHookService.SetLocked(false);
+        _keyboard.SetLocked(false);
         CurrentState = LockState.Normal;
-        StateChanged?.Invoke(CurrentState);
-
-        if (shouldWakeHardware)
+        if (_screenOff)
         {
-            _ddcMonitorService.TurnOnAndRelease();
+            _monitor.TurnOn();
+            _screenOff = false;
         }
-
-        _monitorService.TurnOn();
+        StateChanged?.Invoke(CurrentState);
     }
 }

@@ -1,109 +1,99 @@
 # LockCat
 
-![LockCat 像素标题](src/LockCat/Assets/Pixel/target-logo.png)
+![LockCat](src/LockCat/Assets/Pixel/target-logo.png)
 
-你好，我是 LockCat，一只会待在 Windows 桌面上的像素小猫。我平时安安静静，偶尔动动尾巴；需要暂时锁住键盘和屏幕的时候，我会认真值班。
+[English](README.md) · **简体中文** · [日本語](README.ja.md)　|　[下载安装包](https://github.com/Throb7777/LockCat/releases) · [反馈问题](https://github.com/Throb7777/LockCat/issues/new/choose)
 
-![LockCat 桌面小猫](src/LockCat/Assets/Cat/Sprites/cat-idle.png)
+你好，我是 LockCat，一只住在 Windows 桌面上的像素小猫。猫咪踩上键盘时，按一下快捷键就能暂时拦住本机按键。需要远程使用电脑时，还可以顺手关闭显示器，让电脑继续运行。
 
-[English](README.md) | [日本語](README.ja.md) | [提交问题](https://github.com/Throb7777/LockCat/issues/new/choose)
+**锁定用 `Ctrl + Alt + K`，恢复用 `Ctrl + Alt + P`。** 锁定后也能用鼠标单击桌面小猫恢复。LockCat 保留鼠标操作，不会锁定 Windows 账户。离开电脑时如需登录保护，请使用 `Win + L`。
 
-## 我能做什么
+![LockCat 主设置窗口，包含快捷键、锁定行为、小猫外观和个性化选项](docs/images/zh-CN/settings.png)
 
-- 用快捷键暂时锁住本机键盘。
-- 锁定时可以顺手关闭屏幕。
-- 保留远程会话或远控输入，方便恢复和维护。
-- 用另一个快捷键恢复本机控制。
-- 待在系统托盘里，随时可以找到。
-- 在桌面上显示一只像素小猫。
-- 记住你的快捷键、语言和小猫设置。
-- 安装和卸载时只管理自己的 `LockCat` 文件夹。
+## 安装与首次使用
 
-## 系统要求
+1. 在 Windows 10 或更新版本的 x64 电脑上，从 [Releases](https://github.com/Throb7777/LockCat/releases) 下载 `LockCatInstaller.exe`。升级前先从系统托盘退出旧版。
+2. 运行安装器，选择安装位置和是否开机自启动。选择 `D:\Apps` 时会安装到 `D:\Apps\LockCat`。直接选已有的 `LockCat` 文件夹也可以。
+3. 右键小猫或托盘图标，打开「设置」。点「试按恢复键」，在 10 秒内按下已保存的恢复组合键，确认软件能识别后再尝试锁定。
 
-- Windows 10 或更新版本。
-- x64 Windows。
-- 日常使用不需要账号，也不需要联网。
+点击键帽即可修改快捷键。锁定键与恢复键必须不同，每组包含至少一个修饰键和一个主键，最多三个键。如果新组合已被占用，原先可用的快捷键会保留。
 
-## 下载和安装
+## 桌面小猫
 
-1. 从 [GitHub Releases](https://github.com/Throb7777/LockCat/releases) 下载 `LockCatInstaller.exe`。
-2. 运行安装器。
-3. 如果需要，可以修改安装位置。
-4. 选择是否登录系统后自动运行 LockCat。
-5. 完成安装后，我会待在托盘里；如果开启桌面小猫，我也会出现在桌面上。
+| 想做什么 | 操作 |
+| --- | --- |
+| 锁定键盘 | 按锁定快捷键、右键选择锁定，或快速连续点击小猫三次。前两次三连击会弹出确认框，取消也计入次数。 |
+| 恢复键盘 | 按恢复快捷键、单击已锁定的小猫，或在托盘菜单中选择「恢复」。 |
+| 移动小猫 | 按住鼠标左键拖动，松开后记住位置。 |
+| 找回小猫 | 在托盘菜单中选择「找回小猫」，将它带回主屏幕。 |
+| 暂停动画 | 右键选择「暂停动画」。三连击、右键锁定和单击恢复仍然有效。 |
 
-你选择安装位置时，我会自动在里面创建自己的 `LockCat` 文件夹：
+## 装扮与实时预览
 
-```text
-你选择：D:\Apps
-实际安装到：D:\Apps\LockCat
-```
+![橘猫、黑猫和奶牛猫](docs/images/cats.png)
 
-这样我的文件都会住在自己的小窝里，不会散落到你的文件夹中。
+从小猫右键菜单或「设置 → 小猫外观」打开「装扮小猫」。选择毛色、切换大小或拖动透明度滑杆时，**窗台和桌面上的小猫会一起变化**。可以对着自己的壁纸或工作窗口试到满意为止。原本隐藏的小猫会暂时出现，退出装扮窗口后恢复之前的显示选择。
 
-## 默认快捷键
+![装扮小猫，橘猫、标准尺寸、90% 透明度](docs/images/zh-CN/customize.png)
 
-- 锁定：`Ctrl + Alt + K`
-- 恢复：`Ctrl + Alt + P`
+- **完成**将当前外观带回主设置，桌面继续预览。再点**保存更改**，下次启动才会使用新外观。
+- 在装扮窗口点**取消**、按 `Esc` 或关闭窗口，回到本次打开前的效果。在主设置中取消或关闭，放弃整次尚未保存的修改。
+- **恢复默认**也可以先预览。安静模式会减少随机动作、气泡和特效，适合专心工作时使用。
+- 主设置里的显示、置顶、主题和语言可以先试再保存。支持简体中文、英语、日语以及浅色、深色、跟随系统三种主题选项。
 
-这两个快捷键都可以在设置里重新指定。
+<details>
+<summary>查看深色主题</summary>
 
-## 桌面小猫怎么用
+![深色主题设置窗口](docs/images/zh-CN/dark.png)
 
-桌面小猫不仅是装饰，也是一扇小入口。
+</details>
 
-- 单击我，我会回应一下。
-- 连续点击我 3 次，进入锁定。前两次我会先弹出提示，让你确认这次要不要锁定。
-- 右键我，打开快捷菜单。
-- 按住拖动我，可以把我放到更顺眼的位置。
-- 如果把我隐藏了，可以从托盘菜单或设置里重新显示。
-- 如果你希望我一直在其他窗口上方，可以开启“小猫保持置顶”。
+## 锁定与显示器
 
-## 设置里可以调整什么
+托盘的「临时操作」提供仅锁键盘、锁定并关屏、仅关屏三种选择，不会改动默认设置。要改变日常行为，在「锁定行为」中切换「锁定时关闭屏幕」。
 
-可以从系统托盘或小猫右键菜单打开设置。
+打开「高级」可重新检测显示器。自动模式优先使用 DDC/CI 电源控制。只要有一台显示器不支持，程序就会通过 Windows 统一关屏。也可以直接选择「Windows 兼容关屏」。点「完成」后回到主设置保存。
 
-你可以调整：
+![显示器设置示例，两台显示器中有一台需要 Windows 兼容模式](docs/images/zh-CN/display.png)
 
-- 锁定快捷键。
-- 恢复快捷键。
-- 锁定时是否关闭屏幕。
-- 是否显示桌面小猫。
-- 小猫是否保持置顶。
-- 是否开机自启动。
-- 界面语言。
+## 常见问题
 
-## 卸载说明
+**忘了恢复快捷键怎么办？**
 
-可以从开始菜单的卸载入口，或者运行安装目录里的 `LockCatUninstaller.exe`。
+用鼠标单击桌面小猫，或从托盘选择「恢复」。恢复后可以打开设置查看或修改快捷键。
 
-小猫认真保证：卸载器只会删除 LockCat 自己安装的文件，不会因为你安装时选过某个文件夹，就把整个文件夹清掉。如果选择保留设置，下次安装时还可以继续使用原来的快捷键和偏好。
+**关屏后电脑会休眠吗？**
 
-## 远程访问
+LockCat 只发送关屏指令。后台任务可以继续运行，Windows 自身的睡眠计划仍然有效。显示器表现异常时，可改用 Windows 兼容模式。
 
-LockCat 想暂停的是电脑前的本机键盘，不是把你自己的维护通道也锁死。锁定时，本地物理键盘输入会被拦截；远程桌面会话和 Windows 标记为远控注入的键盘输入会尽量放行。
+**还能远程操作吗？**
 
-这样你仍然可以远程连接回来恢复电脑、调整设置或退出 LockCat。
+程序会尽量放行 Windows 标记为远程会话或注入的按键。不同远控工具传递输入的方式不同，请先在能操作本机时测试恢复方式。
 
-## 隐私说明
+**怎样卸载并保留偏好？**
 
-LockCat 不会读取你输入的具体内容。它只监听你设置的快捷键，并使用一些简单的活动状态来驱动桌面小猫动画。设置保存在你自己的电脑上。
+从开始菜单运行卸载程序，或打开安装目录中的 `LockCatUninstaller.exe`。选择保留设置后，重新安装可以继续使用之前的偏好。
+
+## 隐私
+
+日常使用无需账号或网络。LockCat 在本机处理键盘事件，用于识别快捷键、拦截按键和触发小猫的打字反应，不保存输入的文本。设置通常存放在 `%APPDATA%\LockCat\settings.json`。
 
 ## 从源码构建
 
-先安装 .NET 8 SDK，然后运行：
+在 Windows 上安装 .NET 8 SDK，从仓库根目录运行以下 PowerShell 命令。
 
 ```powershell
 dotnet build src\LockCat\LockCat.csproj -c Release
 dotnet build src\LockCat.Installer\LockCat.Installer.csproj -c Release
 dotnet build src\LockCat.Uninstaller\LockCat.Uninstaller.csproj -c Release
 dotnet run --project qa-uninstall-safety\LockCatUninstallSafetyProbe.csproj -c Release
+powershell -NoProfile -File .\qa-lock-behavior\run.ps1
 ```
 
-主程序在 `src/LockCat`，安装器和卸载器分别在 `src/LockCat.Installer`、`src/LockCat.Uninstaller`。
+界面回归需要可用的 Windows 桌面和空闲的 `Ctrl + Alt + F19` 至 `F24` 组合键。测试使用模拟键盘拦截和显示器服务，不会锁住本机键盘或关闭屏幕。
 
-如果要生成 Release 使用的单文件安装器，请按这个顺序发布：
+<details>
+<summary>打包自包含的 Windows x64 单文件安装器</summary>
 
 ```powershell
 dotnet publish src\LockCat\LockCat.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist\LockCat
@@ -113,14 +103,8 @@ $uninstaller = (Resolve-Path dist\LockCat-uninstaller-build\LockCatUninstaller.e
 dotnet publish src\LockCat.Installer\LockCat.Installer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true "-p:PayloadSourceDir=$payload" "-p:UninstallerBundlePath=$uninstaller" -o dist\LockCat-installer
 ```
 
-## 反馈
-
-如果你发现哪里不对劲，或者希望我学会新的小动作，可以在这里提交：
-
-https://github.com/Throb7777/LockCat/issues/new/choose
-
-我会带着小本本认真看。
+</details>
 
 ## 许可证
 
-LockCat 使用 MIT License 开源。第三方字体和素材说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+采用 [MIT 许可证](LICENSE)。字体及素材来源见 [第三方声明](THIRD_PARTY_NOTICES.md)。

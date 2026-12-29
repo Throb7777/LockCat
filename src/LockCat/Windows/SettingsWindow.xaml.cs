@@ -2,92 +2,87 @@ using LockPig.Localization;
 using LockPig.Models;
 using LockPig.Services;
 using System.Windows;
-using System.Windows.Automation;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Animation;
+using Button = System.Windows.Controls.Button;
 using System.Windows.Threading;
 
 namespace LockPig.Windows;
 
 public partial class SettingsWindow : Window
 {
-    private readonly StartupService _startupService;
-    private readonly DdcMonitorService _ddcMonitorService;
-    private readonly Action<AppSettings> _saveRequested;
-    private readonly Action<double>? _petOpacityPreviewRequested;
-    private readonly DispatcherTimer _saveFeedbackTimer = new();
-    private readonly DispatcherTimer _blinkTimer = new();
-    private AppSettings _baselineSettings;
-    private bool _baselineStartWithWindows;
-    private double _baselinePetOpacity;
-    private MonitorPowerMode _selectedMonitorPowerMode;
-    private string _selectedLanguage = "zh-CN";
-    private LocalizedStrings _strings = Strings.For("zh-CN");
-    private bool _isInitializing;
-    private bool _isDirty;
-    private int _blinkStep;
+    private readonly MonitorService _monitor;
+    private readonly AppState _state;
+    private readonly Func<AppSettings, bool> _saveRequested;
+    private readonly Action<PetAppearance> _previewAppearance;
+    private readonly DispatcherTimer _testTimer = new() { Interval = TimeSpan.FromSeconds(10) };
+    private AppSettings _baseline;
+    private AppSettings _draft = new();
+    private bool _dirty;
+    private LocalizedStrings _strings;
+    private bool _initializing = true;
 
-    public SettingsWindow(
-        AppSettings settings,
-        StartupService startupService,
-        DdcMonitorService ddcMonitorService,
-        Action<AppSettings> saveRequested,
-        Action<double>? petOpacityPreviewRequested = null)
+    public SettingsWindow(AppSettings settings, StartupService startup, MonitorService monitor, AppState state,
+        Func<AppSettings, bool> saveRequested, Action<PetAppearance> previewAppearance)
     {
-        InitializeComponent();
-        _startupService = startupService;
-        _ddcMonitorService = ddcMonitorService;
+        _monitor = monitor;
+        _state = state;
         _saveRequested = saveRequested;
-        _petOpacityPreviewRequested = petOpacityPreviewRequested;
-        _baselineSettings = CopySettings(settings);
-        _baselineStartWithWindows = _startupService.IsEnabled();
-        _baselinePetOpacity = Math.Clamp(settings.PetOpacity, 0.2, 1.0);
-        _selectedLanguage = Strings.NormalizeLanguage(settings.Language);
-        _strings = Strings.For(_selectedLanguage);
-
-        LanguagePopup.CustomPopupPlacementCallback = PlaceLanguagePopup;
-        MonitorModePopup.CustomPopupPlacementCallback = PlaceMonitorModePopup;
-
-        _saveFeedbackTimer.Interval = TimeSpan.FromMilliseconds(1200);
-        _saveFeedbackTimer.Tick += (_, _) =>
+        _previewAppearance = previewAppearance;
+        _baseline = settings with { StartWithWindows = startup.IsEnabled() };
+        _strings = Strings.For(settings.Language);
+        InitializeComponent();
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+        SizeChanged += (_, _) =>
         {
-            _saveFeedbackTimer.Stop();
-            SaveButton.Content = _strings.SaveChanges;
+            StatusFrame.Padding = new Thickness(ActualWidth < 945 ? 6 : 36, 9, 10, 9);
+            StatusFrame.Margin = ActualWidth < 945
+                ? new Thickness(70, 0, 498, 0)
+                : new Thickness(82, 0, Math.Max(510, ActualWidth - 570), 0);
         };
-
-        _blinkTimer.Interval = TimeSpan.FromMilliseconds(180);
-        _blinkTimer.Tick += (_, _) => AnimatePreviewBlink();
-
-        _isInitializing = true;
-        ApplySettingsToControls(_baselineSettings, _baselineStartWithWindows, markDirty: false);
-        _isInitializing = false;
-        ApplyLanguage();
-        SetDirty(false);
+        _testTimer.Tick += (_, _) => FinishTest(_strings.TestFailed);
+        RestoreControls();
     }
 
-    public void ApplyLanguage(string language)
-    {
-        _selectedLanguage = Strings.NormalizeLanguage(language);
-        _strings = Strings.For(_selectedLanguage);
-        ApplyLanguage();
-    }
+    internal string SelectedTheme => _draft.Theme;
+    private string LanguageCode => _draft.Language;
 
     public void ApplyExternalPetVisible(bool visible)
     {
-        _baselineSettings.PetVisible = visible;
-        bool wasInitializing = _isInitializing;
-        _isInitializing = true;
+        _baseline.PetVisible = visible;
         ShowPetSwitch.IsChecked = visible;
-        _isInitializing = wasInitializing;
+        RefreshDirtyState();
+    }
+
+    public void ApplyExternalTopmost(bool topmost)
+    {
+        _baseline.PetAlwaysOnTop = topmost;
+        AlwaysOnTopSwitch.IsChecked = topmost;
+        RefreshDirtyState();
+    }
+
+    private void RestoreControls()
+    {
+        _initializing = true;
+        _testTimer.Stop();
+        LockHotkeyEditor.Gesture = _baseline.LockHotkey;
+        UnlockHotkeyEditor.Gesture = _baseline.UnlockHotkey;
+        ShowPetSwitch.IsChecked = _baseline.PetVisible;
+        AlwaysOnTopSwitch.IsChecked = _baseline.PetAlwaysOnTop;
+        StartWithWindowsSwitch.IsChecked = _baseline.StartWithWindows;
+        TurnOffMonitorSwitch.IsChecked = _baseline.TurnOffMonitorOnLock;
+        _draft = _baseline with { };
+        Peek.SetCoat(_draft.PetSkin);
+        ApplyLanguage();
+        _initializing = false;
+        RefreshDirtyState();
     }
 
     private void ApplyLanguage()
     {
+        _strings = Strings.For(LanguageCode);
         Title = _strings.SettingsTitle;
-        TitleText.Text = _strings.SettingsTitle;
-        HeroSubtitleText.Text = _strings.HeroSubtitle;
+        TitleText.Text = Title;
         ShortcutSectionText.Text = _strings.ShortcutSection;
         ShortcutDescriptionText.Text = _strings.ShortcutDescription;
         LockHotkeyLabelText.Text = _strings.LockHotkey;
@@ -97,112 +92,109 @@ public partial class SettingsWindow : Window
         TurnOffMonitorDescriptionText.Text = _strings.TurnOffMonitorDescription;
         CatAppearanceSectionText.Text = _strings.CatAppearanceSection;
         ShowPetText.Text = _strings.ShowPet;
-        ShowPetDescriptionText.Text = _strings.ShowPetDescription;
         AlwaysOnTopText.Text = _strings.AlwaysOnTop;
-        AlwaysOnTopDescriptionText.Text = _strings.AlwaysOnTopDescription;
         StartupLanguageSectionText.Text = _strings.StartupLanguageSection;
         StartWithWindowsText.Text = _strings.StartWithWindows;
         InterfaceLanguageText.Text = _strings.InterfaceLanguage;
-        CancelButton.Content = _strings.Cancel;
-        if (!_isDirty)
+        ThemeText.Text = _strings.Theme;
+        MonitorPowerModeValueText.Text = _strings.Advanced;
+        TestLabel.Text = _strings.TestKey + "  ›";
+        DressLabel.Text = _strings.Dress + "  ›";
+        LanguageValueText.Text = LanguageCode switch { "en-US" => "English", "ja-JP" => "日本語", _ => "中文" };
+        ThemeValueText.Text = _draft.Theme switch { "light" => _strings.Light, "dark" => _strings.Dark, _ => _strings.Follow };
+        foreach (var (button, label) in new[] { (ChineseLanguageButton, "中文"), (EnglishLanguageButton, "English"),
+            (JapaneseLanguageButton, "日本語"), (SystemTheme, _strings.Follow), (LightTheme, _strings.Light), (DarkTheme, _strings.Dark) })
         {
-            SaveButton.Content = _strings.SaveChanges;
+            bool selected = (string)button.Tag == LanguageCode || (string)button.Tag == _draft.Theme;
+            button.Content = (selected ? "✓  " : "    ") + label;
         }
-
-        AutomationProperties.SetName(CancelButton, _strings.Cancel);
-        AutomationProperties.SetName(SaveButton, _strings.SaveChanges);
-        LockHotkeyEditor.ApplyLanguage(_selectedLanguage);
-        UnlockHotkeyEditor.ApplyLanguage(_selectedLanguage);
-
-        UpdateLanguageText();
-        UpdateMonitorPowerModeText();
-        SetDirty(_isDirty);
+        CancelButton.Content = _strings.Cancel;
+        SaveButton.Content = _strings.SaveChanges;
+        LockHotkeyEditor.ApplyLanguage(LanguageCode);
+        UnlockHotkeyEditor.ApplyLanguage(LanguageCode);
     }
 
-    private void Window_Loaded(object sender, RoutedEventArgs e)
+    public void UpdateStatus()
     {
-        Opacity = 0;
-        RootTranslate.Y = 8;
-
-        BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200))
+        bool locked = _state.CurrentState == LockState.Locked;
+        HeroSubtitleText.Text = !_state.Ready ? _strings.NotReady
+            : locked ? $"{_strings.TrayLockedSuffix}    {_strings.UnlockHotkey}  {_baseline.UnlockHotkey}" : _strings.HeroSubtitle;
+        TestButton.IsEnabled = _state.Ready && !locked;
+        MonitorModeAnchor.IsEnabled = DressButton.IsEnabled = !locked;
+        SaveButton.IsEnabled = !locked && (_dirty || !_state.Ready);
+        if (locked)
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        });
-
-        RootTranslate.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(200))
-        {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        });
-
-        _blinkTimer.Start();
+            FinishTest(_strings.ShortcutDescription);
+        }
     }
+
+    private void Window_Loaded(object sender, RoutedEventArgs e) => UpdateStatus();
 
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        ClosePopups();
-        _blinkTimer.Stop();
-        _saveFeedbackTimer.Stop();
-
-        if (_isDirty)
+        _testTimer.Stop();
+        if (!Dispatcher.HasShutdownStarted)
         {
-            _petOpacityPreviewRequested?.Invoke(_baselinePetOpacity);
+            RestorePreview();
         }
     }
 
-    private void Minimize_Click(object sender, RoutedEventArgs e)
-    {
-        WindowState = WindowState.Minimized;
-    }
-
-    private void Window_Deactivated(object sender, EventArgs e)
-    {
-        ClosePopups();
-    }
+    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
     private void Window_StateChanged(object? sender, EventArgs e)
     {
-        if (WindowState == WindowState.Minimized)
-        {
-            ClosePopups();
-        }
-
-        UpdateMaximizeIcon();
+        MaximizeIcon.Kind = WindowState == WindowState.Maximized ? "WindowRestore" : "WindowMaximize";
     }
 
     private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && (LanguagePopup.IsOpen || MonitorModePopup.IsOpen))
+        if (e.Key == Key.Escape && _testTimer.IsEnabled)
         {
-            ClosePopups();
+            FinishTest(_strings.ShortcutDescription);
             e.Handled = true;
         }
-    }
-
-    private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (!LanguagePopup.IsOpen && !MonitorModePopup.IsOpen)
-        {
-            return;
-        }
-
-        if (e.OriginalSource is DependencyObject source
-            && (IsDescendantOf(source, LanguageAnchor) || IsDescendantOf(source, MonitorModeAnchor)))
-        {
-            return;
-        }
-
-        ClosePopups();
     }
 
     private void MaximizeRestore_Click(object sender, RoutedEventArgs e)
     {
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-        UpdateMaximizeIcon();
     }
 
-    private void CloseWindow_Click(object sender, RoutedEventArgs e)
+    private void CloseWindow_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void Test_Click(object sender, RoutedEventArgs e)
     {
-        Close();
+        ShortcutDescriptionText.Text = $"{_strings.TestHelp}    {_baseline.UnlockHotkey}";
+        _testTimer.Stop();
+        _testTimer.Start();
+    }
+
+    private void FinishTest(string result)
+    {
+        _testTimer.Stop();
+        ShortcutDescriptionText.Text = result;
+    }
+
+    public bool HandleShortcut(HotkeyAction action, AppSettings current)
+    {
+        if (_testTimer.IsEnabled)
+        {
+            if (action == HotkeyAction.Unlock)
+            {
+                FinishTest(_strings.TestOk);
+            }
+            return true;
+        }
+
+        var editor = LockHotkeyEditor.IsKeyboardFocusWithin ? LockHotkeyEditor
+            : UnlockHotkeyEditor.IsKeyboardFocusWithin ? UnlockHotkeyEditor : null;
+        if (editor is null)
+        {
+            return false;
+        }
+        editor.Gesture = action == HotkeyAction.Lock ? current.LockHotkey : current.UnlockHotkey;
+        RefreshDirtyState();
+        return true;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)
@@ -225,321 +217,110 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        AppSettings settings = new()
+        var settings = _draft with
         {
             LockHotkey = LockHotkeyEditor.Gesture,
-            UnlockHotkey = UnlockHotkeyEditor.Gesture,
-            TurnOffMonitorOnLock = TurnOffMonitorSwitch.IsChecked,
-            MonitorPowerMode = _selectedMonitorPowerMode,
-            PetVisible = ShowPetSwitch.IsChecked,
-            PetAlwaysOnTop = AlwaysOnTopSwitch.IsChecked,
-            PetOpacity = Math.Clamp(PetOpacitySlider.Value / 100, 0.2, 1.0),
-            StartWithWindows = StartWithWindowsSwitch.IsChecked,
-            Language = _selectedLanguage,
-            PetTripleClickLockPromptCount = _baselineSettings.PetTripleClickLockPromptCount
+            UnlockHotkey = UnlockHotkeyEditor.Gesture
         };
+        if (!_saveRequested(settings))
+        {
+            RefreshDirtyState();
+            return;
+        }
+        _baseline = settings with { };
+        _draft = settings with { };
+        FinishTest(_strings.ShortcutDescription);
+        RefreshDirtyState();
+        DirtyStateText.Text = _strings.Saved;
+    }
 
-        _saveRequested(settings);
-        _baselineSettings = CopySettings(settings);
-        _baselineStartWithWindows = settings.StartWithWindows;
-        _baselinePetOpacity = settings.PetOpacity;
-        SaveButton.Content = _strings.Saved;
-        _saveFeedbackTimer.Stop();
-        _saveFeedbackTimer.Start();
-        SetDirty(false);
+    private void RestorePreview()
+    {
+        if (_draft.Theme != _baseline.Theme) App.ApplyTheme(_baseline.Theme);
+        Preview(PetAppearance.From(_baseline));
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
-        ClosePopups();
-        _saveFeedbackTimer.Stop();
-        _petOpacityPreviewRequested?.Invoke(_baselinePetOpacity);
-        ApplySettingsToControls(_baselineSettings, _baselineStartWithWindows, markDirty: false);
-        ApplyLanguage();
-        SetDirty(false);
+        RestorePreview();
+        RestoreControls();
     }
 
     private void SettingsValue_Changed(object? sender, EventArgs e)
     {
-        MarkDirty();
-    }
-
-    private void PetOpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        UpdatePetOpacityText();
-
-        if (!_isInitializing)
+        if (_initializing) return;
+        _draft.TurnOffMonitorOnLock = TurnOffMonitorSwitch.IsChecked;
+        _draft.StartWithWindows = StartWithWindowsSwitch.IsChecked;
+        _draft.PetVisible = ShowPetSwitch.IsChecked;
+        _draft.PetAlwaysOnTop = AlwaysOnTopSwitch.IsChecked;
+        if (sender == ShowPetSwitch || sender == AlwaysOnTopSwitch)
         {
-            _petOpacityPreviewRequested?.Invoke(Math.Clamp(PetOpacitySlider.Value / 100, 0.2, 1.0));
+            Preview(PetAppearance.From(_draft));
         }
-
-        MarkDirty();
+        RefreshDirtyState();
     }
 
-    private void LanguageAnchor_Click(object sender, RoutedEventArgs e)
-    {
-        MonitorModePopup.IsOpen = false;
-        LanguagePopup.IsOpen = !LanguagePopup.IsOpen;
-        e.Handled = true;
-    }
+    private void LanguageAnchor_Click(object sender, RoutedEventArgs e) => LanguagePopup.IsOpen = true;
+    private void ThemeAnchor_Click(object sender, RoutedEventArgs e) => ThemePopup.IsOpen = true;
 
-    private void MonitorModeAnchor_Click(object sender, RoutedEventArgs e)
+    private void Language_Click(object sender, RoutedEventArgs e)
     {
         LanguagePopup.IsOpen = false;
-        MonitorModePopup.IsOpen = !MonitorModePopup.IsOpen;
-        e.Handled = true;
-    }
-
-    private void ClosePopups()
-    {
-        LanguagePopup.IsOpen = false;
-        MonitorModePopup.IsOpen = false;
-    }
-
-    private void ChineseLanguage_Click(object sender, RoutedEventArgs e)
-    {
-        SelectLanguage("zh-CN", markDirty: true);
-        LanguagePopup.IsOpen = false;
-    }
-
-    private void EnglishLanguage_Click(object sender, RoutedEventArgs e)
-    {
-        SelectLanguage("en-US", markDirty: true);
-        LanguagePopup.IsOpen = false;
-    }
-
-    private void JapaneseLanguage_Click(object sender, RoutedEventArgs e)
-    {
-        SelectLanguage("ja-JP", markDirty: true);
-        LanguagePopup.IsOpen = false;
-    }
-
-    private void HardwareDdc_Click(object sender, RoutedEventArgs e)
-    {
-        SelectMonitorPowerMode(MonitorPowerMode.HardwareDdc, markDirty: true);
-        MonitorModePopup.IsOpen = false;
-    }
-
-    private void WindowsPowerMessage_Click(object sender, RoutedEventArgs e)
-    {
-        SelectMonitorPowerMode(MonitorPowerMode.WindowsPowerMessage, markDirty: true);
-        MonitorModePopup.IsOpen = false;
-    }
-
-    private void DetectMonitor_Click(object sender, RoutedEventArgs e)
-    {
-        IReadOnlyList<MonitorCapability> capabilities = _ddcMonitorService.Detect();
-        MonitorCapability? supported = capabilities.FirstOrDefault(capability => capability.SupportsPowerMode);
-        string message = supported is not null
-            ? string.Format(_strings.MonitorAvailable, supported.Model ?? supported.Description, supported.CurrentPowerMode)
-            : _strings.MonitorUnavailable;
-
-        System.Windows.MessageBox.Show(this, message, _strings.MonitorDetectTitle, MessageBoxButton.OK, MessageBoxImage.Information);
-        MonitorModePopup.IsOpen = false;
-    }
-
-    private void SelectLanguage(string language, bool markDirty)
-    {
-        _selectedLanguage = Strings.NormalizeLanguage(language);
-        _strings = Strings.For(_selectedLanguage);
+        _draft.Language = (string)((Button)sender).Tag;
         ApplyLanguage();
-
-        if (markDirty)
-        {
-            MarkDirty();
-        }
+        RefreshDirtyState();
     }
 
-    private void SelectMonitorPowerMode(MonitorPowerMode mode, bool markDirty)
+    private void Theme_Click(object sender, RoutedEventArgs e)
     {
-        _selectedMonitorPowerMode = mode;
-        UpdateMonitorPowerModeText();
-
-        if (markDirty)
-        {
-            MarkDirty();
-        }
+        ThemePopup.IsOpen = false;
+        _draft.Theme = (string)((Button)sender).Tag;
+        App.ApplyTheme(_draft.Theme);
+        ApplyLanguage();
+        RefreshDirtyState();
     }
 
-    private void ApplySettingsToControls(AppSettings settings, bool startWithWindows, bool markDirty)
+    private void MonitorModeAnchor_Click(object sender, RoutedEventArgs e) => ShowOptions(false);
+    private void Dress_Click(object sender, RoutedEventArgs e) => ShowOptions(true);
+
+    public void ShowOptions(bool dress)
     {
-        bool wasInitializing = _isInitializing;
-        _isInitializing = true;
-
-        LockHotkeyEditor.Gesture = settings.LockHotkey;
-        UnlockHotkeyEditor.Gesture = settings.UnlockHotkey;
-        TurnOffMonitorSwitch.IsChecked = settings.TurnOffMonitorOnLock;
-        _selectedMonitorPowerMode = settings.MonitorPowerMode;
-        ShowPetSwitch.IsChecked = settings.PetVisible;
-        AlwaysOnTopSwitch.IsChecked = settings.PetAlwaysOnTop;
-        StartWithWindowsSwitch.IsChecked = startWithWindows;
-        PetOpacitySlider.Value = Math.Clamp(settings.PetOpacity, 0.2, 1.0) * 100;
-        SelectLanguage(settings.Language, markDirty: false);
-        UpdateMonitorPowerModeText();
-        UpdatePetOpacityText();
-
-        _isInitializing = wasInitializing;
-
-        if (markDirty)
-        {
-            MarkDirty();
-        }
-    }
-
-    private static AppSettings CopySettings(AppSettings settings)
-    {
-        return new AppSettings
-        {
-            LockHotkey = settings.LockHotkey,
-            UnlockHotkey = settings.UnlockHotkey,
-            TurnOffMonitorOnLock = settings.TurnOffMonitorOnLock,
-            MonitorPowerMode = settings.MonitorPowerMode,
-            PetVisible = settings.PetVisible,
-            PetAlwaysOnTop = settings.PetAlwaysOnTop,
-            PetOpacity = Math.Clamp(settings.PetOpacity, 0.2, 1.0),
-            StartWithWindows = settings.StartWithWindows,
-            Language = Strings.NormalizeLanguage(settings.Language),
-            PetTripleClickLockPromptCount = settings.PetTripleClickLockPromptCount
-        };
-    }
-
-    private void UpdateLanguageText()
-    {
-        LanguageValueText.Text = _selectedLanguage switch
-        {
-            "en-US" => _strings.English,
-            "ja-JP" => _strings.Japanese,
-            _ => _strings.Chinese
-        };
-
-        ChineseLanguageButton.Content = CheckedText(_selectedLanguage == "zh-CN", _strings.Chinese);
-        EnglishLanguageButton.Content = CheckedText(_selectedLanguage == "en-US", _strings.English);
-        JapaneseLanguageButton.Content = CheckedText(_selectedLanguage == "ja-JP", _strings.Japanese);
-    }
-
-    private void UpdateMonitorPowerModeText()
-    {
-        bool hardware = _selectedMonitorPowerMode == MonitorPowerMode.HardwareDdc;
-        MonitorPowerModeValueText.Text = _strings.Advanced;
-        HardwareDdcButton.Content = CheckedText(hardware, _strings.HardwareDdc);
-        WindowsPowerMessageButton.Content = CheckedText(!hardware, _strings.WindowsPowerMessage);
-        DetectMonitorButton.Content = $"  {_strings.RedetectMonitor}";
-    }
-
-    private static string CheckedText(bool selected, string text)
-    {
-        return selected ? $"✓ {text}" : $"  {text}";
-    }
-
-    private void UpdatePetOpacityText()
-    {
-        if (PetOpacityValueText is not null && PetOpacitySlider is not null)
-        {
-            PetOpacityValueText.Text = $"{Math.Round(PetOpacitySlider.Value):0}%";
-        }
-    }
-
-    private void UpdateMaximizeIcon()
-    {
-        if (MaximizeIcon is not null)
-        {
-            MaximizeIcon.Kind = WindowState == WindowState.Maximized ? "WindowRestore" : "WindowMaximize";
-        }
-    }
-
-    private void MarkDirty()
-    {
-        if (_isInitializing || DirtyStateText is null || SaveButton is null)
+        if (_state.CurrentState == LockState.Locked || !IsEnabled || OwnedWindows.Count > 0)
         {
             return;
         }
-
-        SetDirty(true);
-    }
-
-    private void SetDirty(bool dirty)
-    {
-        if (DirtyStateText is null || SaveButton is null)
+        FinishTest(_strings.ShortcutDescription);
+        var dialog = new OptionsWindow(_draft, dress, _monitor) { Owner = this };
+        if (dress)
         {
-            return;
+            // Only the dialog temporarily exposes a hidden or background cat.
+            dialog.AppearanceChanged += appearance => Preview(appearance with { Visible = true, Topmost = true });
         }
-
-        _isDirty = dirty;
-        DirtyStateText.Text = _isDirty ? _strings.UnsavedChanges : _strings.Synced;
-        SaveButton.Content = _isDirty ? _strings.SaveChanges : SaveButton.Content;
-        SaveButton.IsEnabled = _isDirty;
-    }
-
-    private void AnimatePreviewBlink()
-    {
-        _blinkStep = (_blinkStep + 1) % 18;
-
-        if (_blinkStep == 0)
+        try
         {
-            // Reserved for a future two-frame preview blink.
+            if (dialog.ShowDialog() == true)
+            {
+                _draft = dialog.Result;
+                RefreshDirtyState();
+            }
+        }
+        finally
+        {
+            if (dress && IsVisible) Preview(PetAppearance.From(_draft));
         }
     }
 
-    private CustomPopupPlacement[] PlaceLanguagePopup(System.Windows.Size popupSize, System.Windows.Size targetSize, System.Windows.Point offset)
+    private void Preview(PetAppearance appearance)
     {
-        return PlaceFloatingMenu(LanguageAnchor, popupSize, targetSize);
+        Peek.SetCoat(appearance.Skin);
+        _previewAppearance(appearance);
     }
 
-    private CustomPopupPlacement[] PlaceMonitorModePopup(System.Windows.Size popupSize, System.Windows.Size targetSize, System.Windows.Point offset)
+    private void RefreshDirtyState()
     {
-        return PlaceFloatingMenu(MonitorModeAnchor, popupSize, targetSize);
-    }
-
-    private static CustomPopupPlacement[] PlaceFloatingMenu(FrameworkElement anchor, System.Windows.Size popupSize, System.Windows.Size targetSize)
-    {
-        const double margin = 10;
-        double x = Math.Min(0, targetSize.Width - popupSize.Width);
-        double y = targetSize.Height + 6;
-
-        PresentationSource? source = PresentationSource.FromVisual(anchor);
-        if (source?.CompositionTarget is not null)
-        {
-            System.Windows.Point screenPixels = anchor.PointToScreen(new System.Windows.Point(0, 0));
-            System.Windows.Point screen = source.CompositionTarget.TransformFromDevice.Transform(screenPixels);
-            Rect workArea = SystemParameters.WorkArea;
-
-            double popupBottom = screen.Y + y + popupSize.Height;
-            if (popupBottom > workArea.Bottom - margin)
-            {
-                y -= popupBottom - (workArea.Bottom - margin);
-            }
-
-            double popupRight = screen.X + x + popupSize.Width;
-            if (popupRight > workArea.Right - margin)
-            {
-                x -= popupRight - (workArea.Right - margin);
-            }
-
-            if (screen.X + x < workArea.Left + margin)
-            {
-                x += (workArea.Left + margin) - (screen.X + x);
-            }
-        }
-
-        return
-        [
-            new CustomPopupPlacement(new System.Windows.Point(x, y), PopupPrimaryAxis.Horizontal)
-        ];
-    }
-
-    private static bool IsDescendantOf(DependencyObject source, DependencyObject ancestor)
-    {
-        DependencyObject? current = source;
-        while (current is not null)
-        {
-            if (ReferenceEquals(current, ancestor))
-            {
-                return true;
-            }
-
-            current = VisualTreeHelper.GetParent(current);
-        }
-
-        return false;
+        _dirty = _draft != _baseline || !LockHotkeyEditor.Matches(_baseline.LockHotkey)
+            || !UnlockHotkeyEditor.Matches(_baseline.UnlockHotkey);
+        DirtyStateText.Text = _dirty ? _strings.UnsavedChanges : _strings.Synced;
+        UpdateStatus();
     }
 }

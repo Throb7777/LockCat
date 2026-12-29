@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'LockCat'">
+    <OutputType>Exe</OutputType>
+    <StartupObject>LockPig.Probe</StartupObject>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'LockCat'">
+    <Compile Remove="Services/KeyboardHookService.cs;Services/DdcMonitorService.cs"/>
+    <Compile Include="$(MSBuildThisFileDirectory)*.cs"/>
+  </ItemGroup>
+</Project>

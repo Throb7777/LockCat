@@ -8,12 +8,15 @@ public sealed class SettingsStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private readonly string _settingsPath;
+    private bool _invalidJson;
 
     public SettingsStore()
     {
         string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         _settingsPath = CreateSettingsPath(appData);
     }
+
+    internal SettingsStore(string path) => _settingsPath = path;
 
     public AppSettings Load()
     {
@@ -25,9 +28,26 @@ public sealed class SettingsStore
         try
         {
             string json = File.ReadAllText(_settingsPath);
-            return JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+            AppSettings settings = JsonSerializer.Deserialize<AppSettings>(json) ?? throw new JsonException();
+            _invalidJson = false;
+            if (settings.LockHotkey?.IsValid() != true || settings.UnlockHotkey?.IsValid() != true
+                || settings.LockHotkey == settings.UnlockHotkey)
+            {
+                settings.LockHotkey = HotkeyGesture.DefaultLock;
+                settings.UnlockHotkey = HotkeyGesture.DefaultUnlock;
+            }
+            settings.PetOpacity = Math.Clamp(settings.PetOpacity, 0.2, 1);
+            settings.PetSize = settings.PetSize is 75 or 125 ? settings.PetSize : 100;
+            settings.PetSkin = settings.PetSkin is "black" or "tuxedo" ? settings.PetSkin : "orange";
+            settings.PetTripleClickLockPromptCount = Math.Clamp(settings.PetTripleClickLockPromptCount, 0, 2);
+            return settings;
         }
-        catch
+        catch (JsonException)
+        {
+            _invalidJson = true;
+            return new AppSettings();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return new AppSettings();
         }
@@ -35,14 +55,26 @@ public sealed class SettingsStore
 
     public void Save(AppSettings settings)
     {
+        string temporary = _settingsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            string json = JsonSerializer.Serialize(settings, JsonOptions);
-            File.WriteAllText(_settingsPath, json);
+            File.WriteAllText(temporary, JsonSerializer.Serialize(settings, JsonOptions));
+            if (_invalidJson && File.Exists(_settingsPath))
+            {
+                File.Replace(temporary, _settingsPath, _settingsPath + ".invalid-" + Guid.NewGuid().ToString("N"));
+            }
+            else
+            {
+                File.Move(temporary, _settingsPath, overwrite: true);
+            }
+            _invalidJson = false;
         }
-        catch
+        finally
         {
-            // LockCat should keep running even if Windows blocks settings writes.
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
         }
     }
 

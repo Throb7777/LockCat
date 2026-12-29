@@ -16,6 +16,13 @@ public sealed class TrayService : IDisposable
     private readonly ToolStripMenuItem _petVisibilityItem;
     private readonly ToolStripMenuItem _settingsItem;
     private readonly ToolStripMenuItem _exitItem;
+    private readonly ToolStripMenuItem _quickMenu;
+    private readonly ToolStripMenuItem _keyboardItem;
+    private readonly ToolStripMenuItem _awayItem;
+    private readonly ToolStripMenuItem _screenItem;
+    private readonly ToolStripMenuItem _findItem;
+    private readonly AppState _appState;
+    public event Action? FindPetRequested;
     private readonly Action _showPetRequested;
     private readonly Action _hidePetRequested;
     private LocalizedStrings _strings;
@@ -23,22 +30,21 @@ public sealed class TrayService : IDisposable
     private bool _petVisible;
 
     public TrayService(
-        Action lockRequested,
-        Action unlockRequested,
+        AppState state,
+        AppSettings settings,
         Action settingsRequested,
         Action showPetRequested,
         Action hidePetRequested,
-        Action exitRequested,
-        string language,
-        bool petVisible)
+        Action exitRequested)
     {
-        _strings = Strings.For(language);
-        _petVisible = petVisible;
+        _appState = state;
+        _strings = Strings.For(settings.Language);
+        _petVisible = settings.PetVisible;
         _showPetRequested = showPetRequested;
         _hidePetRequested = hidePetRequested;
 
-        _lockItem = new ToolStripMenuItem(_strings.TrayLock, null, (_, _) => lockRequested());
-        _unlockItem = new ToolStripMenuItem(_strings.TrayUnlock, null, (_, _) => unlockRequested());
+        _lockItem = new ToolStripMenuItem(_strings.TrayLock, null, (_, _) => state.Lock());
+        _unlockItem = new ToolStripMenuItem(_strings.TrayUnlock, null, (_, _) => state.Unlock());
         _petVisibilityItem = new ToolStripMenuItem(string.Empty, null, (_, _) =>
         {
             if (_petVisible)
@@ -50,6 +56,10 @@ public sealed class TrayService : IDisposable
                 _showPetRequested();
             }
         });
+        _keyboardItem = new ToolStripMenuItem("", null, (_, _) => state.Lock(false));
+        _awayItem = new ToolStripMenuItem("", null, (_, _) => state.Lock(true));
+        _screenItem = new ToolStripMenuItem("", null, (_, _) => state.DisplayOnly());
+        _findItem = new ToolStripMenuItem("", null, (_, _) => FindPetRequested?.Invoke());
         _settingsItem = new ToolStripMenuItem(_strings.TraySettings, null, (_, _) => settingsRequested());
         _exitItem = new ToolStripMenuItem(_strings.TrayExit, null, (_, _) => exitRequested());
 
@@ -66,7 +76,14 @@ public sealed class TrayService : IDisposable
         menu.Items.Add(_lockItem);
         menu.Items.Add(_unlockItem);
         menu.Items.Add(new ToolStripSeparator());
+        _quickMenu = new ToolStripMenuItem();
+        _quickMenu.DropDownItems.AddRange(new ToolStripItem[] { _keyboardItem, _awayItem, _screenItem });
+        _quickMenu.DropDown.Renderer = menu.Renderer;
+        _quickMenu.DropDown.BackColor = menu.BackColor;
+        _quickMenu.DropDown.ForeColor = menu.ForeColor;
+        menu.Items.Add(_quickMenu);
         menu.Items.Add(_petVisibilityItem);
+        menu.Items.Add(_findItem);
         menu.Items.Add(_settingsItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_exitItem);
@@ -81,19 +98,24 @@ public sealed class TrayService : IDisposable
 
         _notifyIcon.DoubleClick += (_, _) => settingsRequested();
         StyleItems(menu);
-        ApplyLanguage(language);
-        UpdatePetVisibility(petVisible);
+        StyleItems(_quickMenu.DropDown);
+        ApplySettings(settings);
     }
 
-    public void ApplyLanguage(string language)
+    public void ApplySettings(AppSettings settings)
     {
-        _strings = Strings.For(language);
-        _lockItem.Text = _strings.TrayLock;
-        _unlockItem.Text = _strings.TrayUnlock;
+        _strings = Strings.For(settings.Language);
+        _lockItem.Text = $"{_strings.TrayLock}    {settings.LockHotkey}";
+        _unlockItem.Text = $"{_strings.TrayUnlock}    {settings.UnlockHotkey}";
+        _quickMenu.Text = _strings.QuickMenu;
+        _keyboardItem.Text = _strings.KeyboardOnly;
+        _awayItem.Text = _strings.LockAndOff;
+        _screenItem.Text = _strings.DisplayOnly;
+        _findItem.Text = _strings.FindPet;
         _settingsItem.Text = _strings.TraySettings;
         _exitItem.Text = _strings.TrayExit;
         UpdateState(_state);
-        UpdatePetVisibility(_petVisible);
+        UpdatePetVisibility(settings.PetVisible);
     }
 
     public void UpdatePetVisibility(bool visible)
@@ -105,14 +127,17 @@ public sealed class TrayService : IDisposable
     public void UpdateState(LockState state)
     {
         _state = state;
-        _lockItem.Enabled = state == LockState.Normal;
-        _unlockItem.Enabled = state == LockState.Locked;
+        bool normal = state == LockState.Normal;
+        _lockItem.Visible = normal;
+        _unlockItem.Visible = !normal;
+        _quickMenu.Visible = normal && !_appState.DisableMonitorOff;
         _notifyIcon.Text = state == LockState.Locked ? $"{Strings.AppName} - {_strings.TrayLockedSuffix}" : Strings.AppName;
     }
 
     public void Dispose()
     {
         _notifyIcon.Visible = false;
+        _notifyIcon.ContextMenuStrip?.Dispose();
         _notifyIcon.Dispose();
         _icon.Dispose();
     }
@@ -137,7 +162,7 @@ public sealed class TrayService : IDisposable
         }
     }
 
-    private static void StyleItems(ContextMenuStrip menu)
+    private static void StyleItems(ToolStrip menu)
     {
         foreach (ToolStripItem item in menu.Items)
         {

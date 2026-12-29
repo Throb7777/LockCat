@@ -113,7 +113,7 @@ public sealed class PixelIcon : Canvas
 
             System.Windows.Controls.Image image = new()
             {
-                Source = source,
+                Source = Kind is "KeyboardTile" or "LockTile" ? PixelArtwork.WithoutMatte(source) : source,
                 Width = Width,
                 Height = Height,
                 Stretch = Stretch.Uniform,
@@ -254,6 +254,14 @@ public sealed class PixelIcon : Canvas
             Height = height,
             Fill = (System.Windows.Media.Brush)new BrushConverter().ConvertFromString(color)!
         };
+
+        if (Kind.StartsWith("Window", StringComparison.Ordinal))
+        {
+            if (color == "#2A2418")
+                rectangle.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "LcTextBrush");
+            if (color == "#FFF4C6")
+                rectangle.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "LcWindowTitleBrush");
+        }
 
         SetLeft(rectangle, x);
         SetTop(rectangle, y);

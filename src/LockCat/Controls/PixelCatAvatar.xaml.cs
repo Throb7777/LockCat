@@ -26,6 +26,16 @@ public partial class PixelCatAvatar : System.Windows.Controls.UserControl
         ((PixelCatAvatar)d).UpdateSource();
     }
 
+    private System.Windows.Media.Imaging.BitmapSource _original = null!;
+    private string _skin = "orange";
+
+    public void SetCoat(string skin)
+    {
+        if (skin == _skin) return;
+        _skin = skin;
+        AvatarImage.Source = PixelArtwork.ApplyCoat(_original, skin);
+    }
+
     private void UpdateSource()
     {
         string fileName = Variant switch
@@ -42,6 +52,7 @@ public partial class PixelCatAvatar : System.Windows.Controls.UserControl
         source.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
         source.EndInit();
         source.Freeze();
-        AvatarImage.Source = source;
+        _original = source;
+        AvatarImage.Source = PixelArtwork.ApplyCoat(source, _skin);
     }
 }

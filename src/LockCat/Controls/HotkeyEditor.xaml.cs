@@ -10,6 +10,7 @@ public partial class HotkeyEditor : System.Windows.Controls.UserControl
     private HotkeyGesture _gesture = HotkeyGesture.DefaultLock;
     private string _language = "zh-CN";
     private bool _rendering;
+    private bool _tooManyKeys;
 
     public event EventHandler? GestureChanged;
 
@@ -17,6 +18,17 @@ public partial class HotkeyEditor : System.Windows.Controls.UserControl
     {
         InitializeComponent();
         _slots = [SlotOne, SlotTwo, SlotThree];
+        foreach (var slot in _slots)
+        {
+            slot.TextChanged += (_, _) =>
+            {
+                if (!_rendering)
+                {
+                    _tooManyKeys = false;
+                    GestureChanged?.Invoke(this, EventArgs.Empty);
+                }
+            };
+        }
         RenderGesture();
     }
 
@@ -35,17 +47,23 @@ public partial class HotkeyEditor : System.Windows.Controls.UserControl
         _language = Strings.NormalizeLanguage(language);
     }
 
+    internal bool Matches(HotkeyGesture gesture) =>
+        !_tooManyKeys && TryParseSlots(out var parsed, out _) && parsed == gesture;
+
     public bool CommitPendingText(out string error)
     {
+        if (_tooManyKeys)
+        {
+            error = Strings.For(_language).HotkeyTooManyKeys;
+            return false;
+        }
         if (TryParseSlots(out HotkeyGesture parsed, out error))
         {
             _gesture = parsed;
             RenderGesture();
-            GestureChanged?.Invoke(this, EventArgs.Empty);
             return true;
         }
 
-        RenderGesture();
         return false;
     }
 
@@ -53,15 +71,24 @@ public partial class HotkeyEditor : System.Windows.Controls.UserControl
     {
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
 
+        if (key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            RenderGesture();
+            GestureChanged?.Invoke(this, EventArgs.Empty);
+            Keyboard.ClearFocus();
+            e.Handled = true;
+            return;
+        }
+
         if (key is Key.Tab)
         {
             return;
         }
 
-        if (key is Key.Back or Key.Delete)
+        _tooManyKeys = false;
+        if (key is Key.Back or Key.Delete && Keyboard.Modifiers == ModifierKeys.None)
         {
             ((System.Windows.Controls.TextBox)sender).Text = string.Empty;
-            GestureChanged?.Invoke(this, EventArgs.Empty);
             e.Handled = true;
             return;
         }
@@ -69,12 +96,18 @@ public partial class HotkeyEditor : System.Windows.Controls.UserControl
         if (IsModifierKey(key))
         {
             ((System.Windows.Controls.TextBox)sender).Text = NormalizeModifierName(key);
-            GestureChanged?.Invoke(this, EventArgs.Empty);
             e.Handled = true;
             return;
         }
 
-        ModifierKeys modifiers = LimitModifiers(Keyboard.Modifiers);
+        ModifierKeys modifiers = Keyboard.Modifiers;
+        if (new HotkeyGesture(key, modifiers).Parts().Count > 3)
+        {
+            _tooManyKeys = true;
+            GestureChanged?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+            return;
+        }
         if (modifiers != ModifierKeys.None)
         {
             _gesture = new HotkeyGesture(key, modifiers);
@@ -86,7 +119,7 @@ public partial class HotkeyEditor : System.Windows.Controls.UserControl
 
     private void Slot_LostKeyboardFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e)
     {
-        if (_rendering)
+        if (_rendering || _tooManyKeys)
         {
             return;
         }
@@ -95,13 +128,12 @@ public partial class HotkeyEditor : System.Windows.Controls.UserControl
         {
             _gesture = parsed;
             RenderGesture();
-            GestureChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
     private void HotkeyEditor_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is System.Windows.Controls.TextBox)
+        if (_slots.Any(slot => slot.IsMouseOver))
         {
             return;
         }
@@ -112,6 +144,7 @@ public partial class HotkeyEditor : System.Windows.Controls.UserControl
 
     private void RenderGesture()
     {
+        _tooManyKeys = false;
         _rendering = true;
         string[] parts = _gesture.Parts().Take(3).ToArray();
 
@@ -178,7 +211,12 @@ public partial class HotkeyEditor : System.Windows.Controls.UserControl
             return false;
         }
 
-        gesture = new HotkeyGesture(mainKey.Value, LimitModifiers(modifiers));
+        gesture = new HotkeyGesture(mainKey.Value, modifiers);
+        if (!gesture.IsValid())
+        {
+            error = strings.HotkeyNeedsModifierAndMainKey;
+            return false;
+        }
         return true;
     }
 
@@ -254,31 +292,8 @@ public partial class HotkeyEditor : System.Windows.Controls.UserControl
         }
 
         key = Key.None;
-        return false;
-    }
-
-    private static ModifierKeys LimitModifiers(ModifierKeys modifiers)
-    {
-        ModifierKeys limited = ModifierKeys.None;
-        int count = 0;
-
-        AddIfPresent(ModifierKeys.Control);
-        AddIfPresent(ModifierKeys.Alt);
-        AddIfPresent(ModifierKeys.Shift);
-        AddIfPresent(ModifierKeys.Windows);
-
-        return limited;
-
-        void AddIfPresent(ModifierKeys modifier)
-        {
-            if (count >= 2 || !modifiers.HasFlag(modifier))
-            {
-                return;
-            }
-
-            limited |= modifier;
-            count++;
-        }
+        return !normalized.Contains(',') && !int.TryParse(normalized, out _) && Enum.TryParse(normalized, true, out key)
+            && Enum.IsDefined(key) && !IsModifierKey(key);
     }
 
     private static bool IsModifierKey(Key key)

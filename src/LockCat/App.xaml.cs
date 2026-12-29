@@ -43,7 +43,6 @@ public partial class App : System.Windows.Application
             }
             _ownsSingleInstance = true;
 
-            ApplySystemTheme();
             SystemEvents.UserPreferenceChanged += SystemEvents_UserPreferenceChanged;
 
             base.OnStartup(e);
@@ -51,46 +50,60 @@ public partial class App : System.Windows.Application
 
             _settingsStore = new SettingsStore();
             _settings = _settingsStore.Load();
-            if (e.Args.Any(arg => string.Equals(arg, "--no-monitor-off", StringComparison.OrdinalIgnoreCase)))
-            {
-                _settings.TurnOffMonitorOnLock = false;
-            }
-
+            ApplySystemTheme();
             _startupService = new StartupService();
-            _monitorService = new MonitorService();
             _ddcMonitorService = new DdcMonitorService();
+            _monitorService = new MonitorService(_ddcMonitorService);
+            _monitorService.CommandCompleted += () =>
+                Dispatcher.BeginInvoke(() => _settingsWindow?.UpdateStatus());
             _keyboardHookService = new KeyboardHookService(() => _settings.UnlockHotkey);
-            _appState = new AppState(_settings, _keyboardHookService, _monitorService, _ddcMonitorService);
+            _hotkeyService = new HotkeyService();
+            _hotkeyService.HotkeyPressed += OnHotkeyPressed;
+            HotkeyGesture? conflict = _hotkeyService.Apply(_settings);
+            _appState = new AppState(_settings, _keyboardHookService, _monitorService, _hotkeyService)
+            {
+                DisableMonitorOff = e.Args.Contains("--no-monitor-off", StringComparer.OrdinalIgnoreCase)
+            };
+            _appState.LockUnavailable += () => Warn(Strings.For(_settings.Language).NotReady);
 
             _petWindow = new PetWindow(_appState, _settings, ShowSettings, HidePet, ExitApplication, ConfirmPetTripleClickLock);
+            _petWindow.TopmostRequested += SetPetTopmost;
+            _petWindow.DressRequested += () =>
+            {
+                ShowSettings();
+                _settingsWindow?.ShowOptions(true);
+            };
+            _petWindow.PositionChanged += SavePetPosition;
             if (_settings.PetVisible)
             {
                 _petWindow.Show();
             }
             _keyboardHookService.KeyboardActivityDetected += OnKeyboardActivityDetected;
 
-            _hotkeyService = new HotkeyService();
-            _hotkeyService.HotkeyPressed += OnHotkeyPressed;
-            RegisterHotkeys();
-
             _trayService = new TrayService(
-                lockRequested: () => _appState.Lock(),
-                unlockRequested: () => _appState.Unlock(),
+                state: _appState,
+                settings: _settings,
                 settingsRequested: ShowSettings,
                 showPetRequested: ShowPet,
                 hidePetRequested: HidePet,
-                exitRequested: ExitApplication,
-                language: _settings.Language,
-                petVisible: _settings.PetVisible);
+                exitRequested: ExitApplication);
             _trayService.UpdateState(_appState.CurrentState);
+            _trayService.FindPetRequested += FindPet;
 
             _appState.StateChanged += state =>
             {
                 _trayService.UpdateState(state);
+                _settingsWindow?.UpdateStatus();
                 _petWindow.SetMood(state == LockState.Locked ? PetMood.Locked : PetMood.Recovered);
             };
 
-            if (e.Args.Any(arg => string.Equals(arg, "--open-settings", StringComparison.OrdinalIgnoreCase)))
+            if (!_appState.Ready)
+            {
+                LocalizedStrings strings = Strings.For(_settings.Language);
+                ShowSettings();
+                Warn(conflict is null ? strings.NotReady : string.Format(strings.HotkeyBusy, conflict));
+            }
+            else if (e.Args.Any(arg => string.Equals(arg, "--open-settings", StringComparison.OrdinalIgnoreCase)))
             {
                 ShowSettings();
             }
@@ -121,9 +134,10 @@ public partial class App : System.Windows.Application
     private void StartSingleInstanceServer()
     {
         _singleInstanceCts = new CancellationTokenSource();
+        CancellationToken cancellation = _singleInstanceCts.Token;
         _ = Task.Run(async () =>
         {
-            while (!_singleInstanceCts.IsCancellationRequested)
+            while (!cancellation.IsCancellationRequested)
             {
                 try
                 {
@@ -133,9 +147,9 @@ public partial class App : System.Windows.Application
                         1,
                         PipeTransmissionMode.Byte,
                         PipeOptions.Asynchronous);
-                    await pipe.WaitForConnectionAsync(_singleInstanceCts.Token);
+                    await pipe.WaitForConnectionAsync(cancellation);
                     using MemoryStream buffer = new();
-                    await pipe.CopyToAsync(buffer, _singleInstanceCts.Token);
+                    await pipe.CopyToAsync(buffer, cancellation);
                     string message = Encoding.UTF8.GetString(buffer.ToArray());
                     _ = Dispatcher.BeginInvoke(() => HandleSecondInstanceActivation(message));
                 }
@@ -153,7 +167,6 @@ public partial class App : System.Windows.Application
 
     private void HandleSecondInstanceActivation(string message)
     {
-        ShowPet();
         ShowSettings();
     }
 
@@ -164,12 +177,19 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        if (_appState.CurrentState == LockState.Normal &&
+            _settingsWindow?.HandleShortcut(action, _settings) == true)
+        {
+            return;
+        }
+
         if (action == HotkeyAction.Lock)
         {
             _appState.Lock();
         }
         else
         {
+            _petWindow?.CancelPendingLock();
             _appState.Unlock();
         }
     }
@@ -179,21 +199,19 @@ public partial class App : System.Windows.Application
         Dispatcher.BeginInvoke(() => _petWindow?.NotifyKeyboardActivity());
     }
 
-    private void RegisterHotkeys()
+    private static void Warn(string message)
     {
-        if (_hotkeyService is null)
-        {
-            return;
-        }
-
-        _hotkeyService.Register(_settings.LockHotkey, HotkeyAction.Lock);
-        _hotkeyService.Register(_settings.UnlockHotkey, HotkeyAction.Unlock);
+        System.Windows.MessageBox.Show(message, Strings.AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     private void ShowSettings()
     {
         if (_settingsWindow is { IsVisible: true })
         {
+            if (_settingsWindow.WindowState == WindowState.Minimized)
+            {
+                _settingsWindow.WindowState = WindowState.Normal;
+            }
             _settingsWindow.Activate();
             _petWindow?.NotifySettingsOpened();
             return;
@@ -202,9 +220,19 @@ public partial class App : System.Windows.Application
         _settingsWindow = new SettingsWindow(
             _settings,
             _startupService!,
-            _ddcMonitorService!,
+            _monitorService!,
+            _appState!,
             SaveSettings,
-            opacity => _petWindow!.Opacity = opacity);
+            appearance =>
+            {
+                bool wasVisible = _petWindow!.IsVisible;
+                _petWindow.PreviewAppearance(appearance);
+                if (wasVisible != _petWindow.IsVisible)
+                {
+                    _trayService!.UpdatePetVisibility(_petWindow.IsVisible);
+                }
+            });
+        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
         _settingsWindow.Activate();
         _petWindow?.NotifySettingsOpened();
@@ -218,55 +246,104 @@ public partial class App : System.Windows.Application
         }
 
         LocalizedStrings strings = Strings.For(_settings.Language);
-        PetLockPromptWindow prompt = new(strings, 2 - _settings.PetTripleClickLockPromptCount)
+        PetLockPromptWindow prompt = new(strings, 2 - _settings.PetTripleClickLockPromptCount, _settings, !_appState!.DisableMonitorOff)
         {
             Owner = _petWindow
         };
 
         bool shouldLock = prompt.ShowDialog() == true;
         _settings.PetTripleClickLockPromptCount = Math.Min(2, _settings.PetTripleClickLockPromptCount + 1);
-        _settingsStore?.Save(_settings);
+        SavePreferences();
         return shouldLock;
     }
 
-    private void ShowPet()
+    private void SavePreferences()
     {
-        if (_petWindow is null || _settingsStore is null)
+        try
         {
-            return;
+            _settingsStore!.Save(_settings);
         }
-
-        _settings.PetVisible = true;
-        _settingsStore.Save(_settings);
-        _petWindow.ApplySettings(_settings);
-        _petWindow.Show();
-        _petWindow.Activate();
-        _trayService?.UpdatePetVisibility(true);
-        _settingsWindow?.ApplyExternalPetVisible(true);
+        catch (Exception ex)
+        {
+            Warn(Strings.For(_settings.Language).SaveFailed + Environment.NewLine + ex.Message);
+        }
     }
 
-    private void HidePet()
+    private void SavePetPosition(double left, double top)
     {
-        if (_petWindow is null || _settingsStore is null)
-        {
-            return;
-        }
-
-        _settings.PetVisible = false;
-        _settingsStore.Save(_settings);
-        _petWindow.Hide();
-        _trayService?.UpdatePetVisibility(false);
-        _settingsWindow?.ApplyExternalPetVisible(false);
+        _settings.PetLeft = left;
+        _settings.PetTop = top;
+        SavePreferences();
     }
 
-    private void SaveSettings(AppSettings updated)
+    private void SetPetTopmost(bool value)
     {
+        _settings.PetAlwaysOnTop = value;
+        _settingsWindow?.ApplyExternalTopmost(value);
+        SavePreferences();
+    }
+
+    private void FindPet()
+    {
+        ShowPet();
+        _petWindow!.ResetPosition();
+    }
+
+    private void ShowPet() => SetPetVisible(true);
+    private void HidePet() => SetPetVisible(false);
+
+    private void SetPetVisible(bool visible)
+    {
+        _settings.PetVisible = visible;
+        if (visible)
+        {
+            _petWindow!.Show();
+            _petWindow.Activate();
+        }
+        else
+        {
+            _petWindow!.Hide();
+        }
+        _trayService!.UpdatePetVisibility(visible);
+        _settingsWindow?.ApplyExternalPetVisible(visible);
+        SavePreferences();
+    }
+
+    private bool SaveSettings(AppSettings updated)
+    {
+        LocalizedStrings strings = Strings.For(updated.Language);
+        if (_appState!.CurrentState == LockState.Locked)
+        {
+            Warn(strings.LockedEdit);
+            return false;
+        }
         updated.PetTripleClickLockPromptCount = _settings.PetTripleClickLockPromptCount;
+        bool resized = updated.PetSize != _settings.PetSize && _petWindow!.IsLoaded;
+        updated.PetLeft = resized ? _petWindow!.Left : _settings.PetLeft;
+        updated.PetTop = resized ? _petWindow!.Top : _settings.PetTop;
+        try
+        {
+            HotkeyGesture? conflict = _hotkeyService!.Apply(updated, () =>
+            {
+                _startupService!.SaveWithStartup(updated.StartWithWindows, () => _settingsStore!.Save(updated));
+            });
+            if (conflict is not null)
+            {
+                Warn(string.Format(strings.HotkeyBusy, conflict));
+                return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Warn(strings.SaveFailed + Environment.NewLine + ex.Message);
+            return false;
+        }
+
         _settings = updated;
-        _settingsStore!.Save(_settings);
-        _startupService!.SetEnabled(_settings.StartWithWindows);
-        _petWindow!.ApplySettings(_settings);
-        if (_settings.PetVisible)
+        ApplySystemTheme();
+        _appState.ApplySettings(updated);
+        _petWindow!.ApplySettings(updated);
+        if (updated.PetVisible)
         {
             _petWindow.Show();
         }
@@ -274,26 +351,12 @@ public partial class App : System.Windows.Application
         {
             _petWindow.Hide();
         }
-
-        _trayService!.ApplyLanguage(_settings.Language);
-        _trayService.UpdatePetVisibility(_settings.PetVisible);
-        _appState!.ApplySettings(_settings);
-        _hotkeyService!.UnregisterAll();
-        RegisterHotkeys();
-        _petWindow!.NotifySettingsSaved();
+        _trayService!.ApplySettings(updated);
+        _petWindow.NotifySettingsSaved();
+        return true;
     }
 
-    private void ExitApplication()
-    {
-        _appState?.Unlock();
-        _hotkeyService?.Dispose();
-        _keyboardHookService?.Dispose();
-        _ddcMonitorService?.Dispose();
-        _trayService?.Dispose();
-        _settingsWindow?.Close();
-        _petWindow?.Close();
-        Shutdown();
-    }
+    private void ExitApplication() => Shutdown();
 
     protected override void OnExit(ExitEventArgs e)
     {
@@ -303,6 +366,7 @@ public partial class App : System.Windows.Application
         _appState?.Unlock();
         _hotkeyService?.Dispose();
         _keyboardHookService?.Dispose();
+        _monitorService?.DrainAsync().GetAwaiter().GetResult();
         _ddcMonitorService?.Dispose();
         _trayService?.Dispose();
         if (_ownsSingleInstance)
@@ -317,11 +381,13 @@ public partial class App : System.Windows.Application
     {
         if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color)
         {
-            Dispatcher.Invoke(ApplySystemTheme);
+            Dispatcher.BeginInvoke(ApplySystemTheme);
         }
     }
 
-    private void ApplySystemTheme()
+    private void ApplySystemTheme() => ApplyTheme(_settingsWindow?.SelectedTheme ?? _settings.Theme);
+
+    internal static void ApplyTheme(string theme)
     {
         bool useLightTheme = true;
 
@@ -336,14 +402,21 @@ public partial class App : System.Windows.Application
             useLightTheme = true;
         }
 
+        useLightTheme = theme switch
+        {
+            "light" => true,
+            "dark" => false,
+            _ => useLightTheme
+        };
         string themeSource = useLightTheme
             ? "Themes/LockCat.Light.xaml"
             : "Themes/LockCat.Dark.xaml";
 
-        ResourceDictionary dictionaries = Resources;
+        ResourceDictionary dictionaries = Current.Resources;
         ResourceDictionary? existingTheme = dictionaries.MergedDictionaries
             .FirstOrDefault(dictionary => dictionary.Source is not null && dictionary.Source.OriginalString.Contains("LockCat."));
 
+        if (existingTheme?.Source.OriginalString.EndsWith(themeSource, StringComparison.Ordinal) == true) return;
         ResourceDictionary newTheme = new()
         {
             Source = new Uri(themeSource, UriKind.Relative)

@@ -9,6 +9,7 @@ public sealed class HotkeyService : IDisposable
 {
     private readonly HwndSource _source;
     private readonly Dictionary<int, HotkeyAction> _actions = [];
+    private readonly Dictionary<HotkeyGesture, int> _bindings = [];
     private int _nextId = 100;
 
     public HotkeyService()
@@ -26,26 +27,62 @@ public sealed class HotkeyService : IDisposable
 
     public event Action<HotkeyAction>? HotkeyPressed;
 
-    public void Register(HotkeyGesture gesture, HotkeyAction action)
+    public bool Ready => _actions.Count == 2;
+
+    // Keep existing registrations live until both new keys and the settings
+    // commit succeed. Swapping lock and unlock only changes their actions.
+    public HotkeyGesture? Apply(AppSettings settings, Action? commit = null)
     {
-        int id = _nextId++;
-        uint modifiers = ToNativeModifiers(gesture.Modifiers);
-        uint virtualKey = (uint)KeyInterop.VirtualKeyFromKey(gesture.Key);
-
-        if (RegisterHotKey(_source.Handle, id, modifiers, virtualKey))
+        var next = new Dictionary<HotkeyGesture, int>();
+        try
         {
-            _actions[id] = action;
-        }
-    }
+            foreach (HotkeyGesture gesture in new[] { settings.UnlockHotkey, settings.LockHotkey })
+            {
+                if (!gesture.IsValid() || next.ContainsKey(gesture))
+                {
+                    return gesture;
+                }
 
-    public void UnregisterAll()
-    {
-        foreach (int id in _actions.Keys.ToArray())
+                if (!_bindings.TryGetValue(gesture, out int id))
+                {
+                    const uint noRepeat = 0x4000;
+                    id = _nextId++;
+                    if (!RegisterHotKey(_source.Handle, id, ToNativeModifiers(gesture.Modifiers) | noRepeat,
+                        (uint)KeyInterop.VirtualKeyFromKey(gesture.Key)))
+                    {
+                        return gesture;
+                    }
+                }
+                next.Add(gesture, id);
+            }
+
+            commit?.Invoke();
+            foreach (var (gesture, id) in _bindings)
+            {
+                if (!next.ContainsKey(gesture))
+                {
+                    UnregisterHotKey(_source.Handle, id);
+                }
+            }
+            _bindings.Clear();
+            _actions.Clear();
+            foreach (var (gesture, id) in next)
+            {
+                _bindings.Add(gesture, id);
+                _actions.Add(id, gesture == settings.LockHotkey ? HotkeyAction.Lock : HotkeyAction.Unlock);
+            }
+            return null;
+        }
+        finally
         {
-            UnregisterHotKey(_source.Handle, id);
+            foreach (var (gesture, id) in next)
+            {
+                if (!_bindings.ContainsKey(gesture))
+                {
+                    UnregisterHotKey(_source.Handle, id);
+                }
+            }
         }
-
-        _actions.Clear();
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -90,7 +127,12 @@ public sealed class HotkeyService : IDisposable
 
     public void Dispose()
     {
-        UnregisterAll();
+        foreach (int id in _actions.Keys)
+        {
+            UnregisterHotKey(_source.Handle, id);
+        }
+        _actions.Clear();
+        _bindings.Clear();
         _source.RemoveHook(WndProc);
         _source.Dispose();
     }

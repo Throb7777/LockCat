@@ -41,81 +41,88 @@ public sealed class DdcMonitorService : IDisposable
         return capabilities;
     }
 
-    public bool TryTurnOffHardware()
+    public bool TryTurnOffHardware(Func<bool> stillRequested)
     {
-        ReleaseLockedMonitors(turnOnFirst: false);
-
-        foreach (IntPtr hMonitor in EnumerateDisplayMonitors())
+        List<PHYSICAL_MONITOR> candidates = [];
+        try
         {
-            if (!TryGetPhysicalMonitors(hMonitor, out PHYSICAL_MONITOR[] monitors, out _))
+            foreach (IntPtr display in EnumerateDisplayMonitors())
             {
-                continue;
+                if (!stillRequested() || !TryGetPhysicalMonitors(display, out var devices, out _))
+                {
+                    return false;
+                }
+                candidates.AddRange(devices);
             }
 
-            foreach (PHYSICAL_MONITOR monitor in monitors)
+            // Choose one power strategy for the entire desktop. In particular,
+            // don't leave laptop panels on when only the external display supports D6.
+            if (candidates.Count == 0 || candidates.Any(m => !stillRequested() || !ReadCapability(m).SupportsPowerMode))
             {
-                MonitorCapability capability = ReadCapability(monitor);
-                if (!capability.SupportsPowerMode)
-                {
-                    continue;
-                }
+                return false;
+            }
 
-                if (SetVCPFeature(monitor.hPhysicalMonitor, PowerModeVcpCode, PowerOff))
+            while (candidates.Count > 0)
+            {
+                PHYSICAL_MONITOR monitor = candidates[^1];
+                if (!stillRequested() || !SetVCPFeature(monitor.hPhysicalMonitor, PowerModeVcpCode, PowerOff))
                 {
-                    _lockedMonitors.Add(monitor);
+                    return false;
                 }
-                else
-                {
-                    DestroyPhysicalMonitors(1, [monitor]);
-                }
+                _lockedMonitors.Add(monitor);
+                candidates.RemoveAt(candidates.Count - 1);
+            }
+            return true;
+        }
+        finally
+        {
+            if (candidates.Count > 0)
+            {
+                DestroyPhysicalMonitors((uint)candidates.Count, candidates.ToArray());
             }
         }
-
-        return _lockedMonitors.Count > 0;
     }
 
-    public void TurnOnAndRelease()
-    {
-        ReleaseLockedMonitors(turnOnFirst: true);
-    }
-
-    public void Dispose()
-    {
-        ReleaseLockedMonitors(turnOnFirst: true);
-    }
-
-    private void ReleaseLockedMonitors(bool turnOnFirst)
+    public bool TurnOnAndRelease()
     {
         if (_lockedMonitors.Count == 0)
         {
-            return;
+            return true;
         }
 
         PHYSICAL_MONITOR[] monitors = _lockedMonitors.ToArray();
         _lockedMonitors.Clear();
-
-        if (turnOnFirst)
+        bool success = true;
+        try
         {
             foreach (PHYSICAL_MONITOR monitor in monitors)
             {
-                TryTurnOn(monitor);
+                success &= TryTurnOn(monitor);
             }
+            return success;
         }
-
-        DestroyPhysicalMonitors((uint)monitors.Length, monitors);
+        finally
+        {
+            DestroyPhysicalMonitors((uint)monitors.Length, monitors);
+        }
     }
 
-    private static void TryTurnOn(PHYSICAL_MONITOR monitor)
+    public void Dispose() => TurnOnAndRelease();
+
+    private static bool TryTurnOn(PHYSICAL_MONITOR monitor)
     {
         for (int attempt = 0; attempt < 5; attempt++)
         {
+            if (attempt > 0)
+            {
+                Thread.Sleep(350);
+            }
             if (SetVCPFeature(monitor.hPhysicalMonitor, PowerModeVcpCode, PowerOn))
             {
-                return;
+                return true;
             }
-
-            Thread.Sleep(350);
         }
+        return false;
     }
 
     private static MonitorCapability ReadCapability(PHYSICAL_MONITOR monitor)

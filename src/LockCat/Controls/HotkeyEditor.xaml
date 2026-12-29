@@ -12,14 +12,14 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="#A1733F"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Foreground" Value="{DynamicResource LcTextBrush}"/>
+            <Setter Property="Foreground" Value="#402918"/>
             <Setter Property="FontFamily" Value="pack://application:,,,/LockCat;component/Assets/Fonts/#Fusion Pixel 12px Prop zh_hans"/>
             <Setter Property="FontSize" Value="20"/>
             <Setter Property="FontWeight" Value="Black"/>
             <Setter Property="TextAlignment" Value="Center"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
-            <Setter Property="CaretBrush" Value="{DynamicResource LcTextBrush}"/>
+            <Setter Property="CaretBrush" Value="#402918"/>
             <Setter Property="SelectionBrush" Value="{DynamicResource LcAccentBrush}"/>
             <Setter Property="TextOptions.TextRenderingMode" Value="Aliased"/>
             <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
@@ -41,7 +41,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="KeycapRoot" Property="Margin" Value="2,2,-2,-2"/>
-                                <Setter TargetName="Chrome" Property="Opacity" Value="0.95"/>
+                                <Setter TargetName="KeycapRoot" Property="Background" Value="#EAA62B"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Chrome" Property="Opacity" Value="0.97"/>

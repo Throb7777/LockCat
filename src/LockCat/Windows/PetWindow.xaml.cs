@@ -25,7 +25,13 @@ public partial class PetWindow : Window
     private readonly Func<bool>? _tripleClickLockRequested;
     private readonly DispatcherTimer _animationTimer = new();
     private readonly DispatcherTimer _singleClickTimer = new();
-    private readonly Dictionary<PetPose, ImageSource> _sprites;
+    private Dictionary<PetPose, ImageSource> _sprites = [];
+    private AppSettings _settings;
+    private PetAppearance _appearance;
+    private WpfPoint? _scaleAnchor;
+    private readonly Dictionary<string, Dictionary<PetPose, ImageSource>> _coats = [];
+    public event Action<bool>? TopmostRequested;
+    public event Action<double, double>? PositionChanged;
     private readonly Random _random = new();
     private readonly Dictionary<PetAction, DateTime> _cooldowns = [];
     private readonly Queue<DateTime> _keyboardActivity = [];
@@ -47,8 +53,7 @@ public partial class PetWindow : Window
     private bool _isPointerDown;
     private bool _isDragging;
     private bool _isAnimationPaused;
-    private bool _lockAfterIntro;
-    private bool _skipNextLockedIntro;
+    private bool _closed;
     private LocalizedStrings _strings;
 
     public PetWindow(
@@ -65,13 +70,17 @@ public partial class PetWindow : Window
         _hidePetRequested = hidePetRequested;
         _exitRequested = exitRequested;
         _tripleClickLockRequested = tripleClickLockRequested;
-        _strings = Strings.For(settings.Language);
-        _sprites = LoadSprites();
-
         ApplySettings(settings);
-        ApplyLanguage(settings.Language);
-        ApplyPose(PetPose.Idle);
+
         Loaded += OnLoaded;
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaysChanged;
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaysChanged;
+            _animationTimer.Stop();
+            _singleClickTimer.Stop();
+        };
 
         _singleClickTimer.Interval = TimeSpan.FromMilliseconds(220);
         _singleClickTimer.Tick += (_, _) =>
@@ -85,18 +94,85 @@ public partial class PetWindow : Window
         _animationTimer.Start();
     }
 
+    [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(_settings), nameof(_strings))]
     public void ApplySettings(AppSettings settings)
     {
-        ApplyLanguage(settings.Language);
-        Topmost = settings.PetAlwaysOnTop;
-        Opacity = Math.Clamp(settings.PetOpacity, 0.2, 1.0);
+        _settings = settings;
+        _strings = Strings.For(settings.Language);
+        ApplyAppearance(PetAppearance.From(settings));
+        _scaleAnchor = null;
         UpdateMenuText();
     }
 
-    public void ApplyLanguage(string language)
+    public event Action? DressRequested;
+
+    internal void PreviewAppearance(PetAppearance appearance)
     {
-        _strings = Strings.For(language);
-        UpdateMenuText();
+        if (_closed || Dispatcher.HasShutdownStarted) return;
+        bool topmostChanged = Topmost != appearance.Topmost;
+        ApplyAppearance(appearance);
+        if (topmostChanged) UpdateMenuText();
+        if (appearance.Visible == IsVisible) return;
+        if (appearance.Visible)
+        {
+            ShowActivated = false;
+            Show();
+        }
+        else
+        {
+            Hide();
+        }
+    }
+
+    private void ApplyAppearance(PetAppearance next)
+    {
+        if (next.Skin != _appearance.Skin)
+        {
+            if (!_coats.TryGetValue(next.Skin, out var sprites))
+            {
+                sprites = LoadSprites(next.Skin);
+                _coats.Add(next.Skin, sprites);
+            }
+            _sprites = sprites;
+            CatSprite.Source = sprites[_currentPose];
+        }
+        if (next.Size != _appearance.Size) ResizeCat(next.Size);
+        if (next.Quiet && !_appearance.Quiet && _appState.CurrentState == LockState.Normal)
+        {
+            if (_currentPriority == PetPriority.Random && !_isAnimationPaused) ReturnToIdle();
+            SpeechBubble.Visibility = Visibility.Collapsed;
+            EffectText.Opacity = 0;
+            ShowSparkles(0);
+        }
+        _appearance = next;
+        Opacity = Math.Clamp(next.Opacity, 0.2, 1.0);
+        if (Topmost != next.Topmost) Topmost = next.Topmost;
+    }
+
+    // The sprite's feet sit 12 DIPs above the bottom of the 180 x 178 canvas.
+    private WpfPoint Feet => new(Left + Width / 2, Top + Height * 166 / 178);
+
+    private void ResizeCat(int percent)
+    {
+        if (IsLoaded) _scaleAnchor ??= Feet;
+        double scale = percent / 100.0;
+        RootLayer.LayoutTransform = new ScaleTransform(scale, scale);
+        Width = 180 * scale;
+        Height = 178 * scale;
+        if (_scaleAnchor is WpfPoint anchor)
+        {
+            Left = anchor.X - Width / 2;
+            Top = anchor.Y - 166 * scale;
+            KeepNearWorkArea();
+        }
+    }
+
+    private void ReportPosition()
+    {
+        _scaleAnchor = null;
+        // A drag persists independently of an unsaved size preview.
+        double savedScale = _settings.PetSize / 100.0;
+        PositionChanged?.Invoke(Feet.X - 90 * savedScale, Feet.Y - 166 * savedScale);
     }
 
     private void UpdateMenuText()
@@ -106,7 +182,13 @@ public partial class PetWindow : Window
             return;
         }
 
-        PetMenuLockText.Text = _strings.PetMenuLockNow;
+        bool locked = _appState.CurrentState == LockState.Locked;
+        PetMenuLockText.Text = locked
+            ? $"{_strings.TrayUnlock}    {_settings.UnlockHotkey}"
+            : _strings.PetMenuLockNow;
+        DressButton.Visibility = PauseAnimationButton.Visibility = TopmostButton.Visibility =
+            HidePetButton.Visibility = OptionsDivider.Visibility = locked ? Visibility.Collapsed : Visibility.Visible;
+        DressText.Text = _strings.Dress;
         PetMenuSettingsText.Text = _strings.PetMenuOpenSettings;
         PauseAnimationText.Text = _isAnimationPaused ? _strings.PetMenuResumeAnimation : _strings.PetMenuPauseAnimation;
         TopmostText.Text = Topmost ? _strings.PetMenuAlwaysOnTopChecked : _strings.PetMenuAlwaysOnTop;
@@ -116,17 +198,17 @@ public partial class PetWindow : Window
 
     public void SetMood(PetMood mood)
     {
+        UpdateMenuText();
         switch (mood)
         {
             case PetMood.Locked:
-                if (_skipNextLockedIntro)
+                if (_isAnimationPaused || _currentAction == PetAction.LockIntro)
                 {
-                    _skipNextLockedIntro = false;
-                    StartAction(PetAction.Guard, PetPriority.System, TimeSpan.FromDays(1), _strings.PetBubbleGuard, "LOCK");
+                    StartGuard();
                 }
                 else
                 {
-                    StartAction(PetAction.LockIntro, PetPriority.System, TimeSpan.FromMilliseconds(900), _strings.PetBubbleGuard, "LOCK");
+                    StartAction(PetAction.LockFeedback, PetPriority.System, TimeSpan.FromMilliseconds(900), _strings.PetBubbleGuard, "LOCK");
                 }
 
                 break;
@@ -157,17 +239,9 @@ public partial class PetWindow : Window
         StartAction(PetAction.SaveSuccess, PetPriority.Context, TimeSpan.FromMilliseconds(1300), _strings.PetBubbleSaved, "✓");
     }
 
-    public void NotifySettingsChanged()
-    {
-        if (_currentPriority <= PetPriority.Idle)
-        {
-            StartAction(PetAction.EarWiggle, PetPriority.Context, TimeSpan.FromMilliseconds(650), string.Empty, string.Empty);
-        }
-    }
-
     public void NotifyKeyboardActivity()
     {
-        if (_appState.CurrentState == LockState.Locked)
+        if (_appState.CurrentState == LockState.Locked || _appearance.Quiet || !IsVisible)
         {
             return;
         }
@@ -194,6 +268,35 @@ public partial class PetWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        Loaded -= OnLoaded;
+        if (_settings.PetLeft is double left && _settings.PetTop is double top)
+        {
+            double delta = (_settings.PetSize - _appearance.Size) / 100.0;
+            Left = left + 90 * delta;
+            Top = top + 166 * delta;
+            KeepNearWorkArea();
+            return;
+        }
+        PlaceOnPrimaryScreen();
+    }
+
+    private void OnDisplaysChanged(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (IsLoaded)
+            {
+                KeepNearWorkArea();
+            }
+        });
+
+    public void ResetPosition()
+    {
+        PlaceOnPrimaryScreen();
+        ReportPosition();
+    }
+
+    private void PlaceOnPrimaryScreen()
+    {
         Left = SystemParameters.WorkArea.Right - Width - 28;
         Top = SystemParameters.WorkArea.Bottom - Height - 28;
     }
@@ -213,7 +316,7 @@ public partial class PetWindow : Window
             ReturnToIdle();
         }
 
-        if (_currentAction == PetAction.Idle)
+        if (_currentAction == PetAction.Idle && !_appearance.Quiet && IsVisible)
         {
             UpdateMouseProximity();
             MaybeStartRandomAction();
@@ -262,6 +365,14 @@ public partial class PetWindow : Window
                 CatTranslate.Y = -2;
                 break;
             case PetAction.Lick:
+                ShowSequence(GroomFrames, 205);
+                break;
+            case PetAction.Roll:
+                ShowSequence(RollFrames, 220);
+                break;
+            case PetAction.LieDown:
+                ShowSequence(RestFrames, 380);
+                break;
             case PetAction.Sit:
             case PetAction.Yawn:
                 ApplyPoseWithTransition(PetPose.Sit);
@@ -281,13 +392,11 @@ public partial class PetWindow : Window
                 GroundShadow.Opacity = 0.1;
                 break;
             case PetAction.Sleep:
-                ApplyPoseWithTransition(PetPose.Sit);
-                CatTranslate.X = 0;
-                CatTranslate.Y = 1;
-                CatScale.ScaleY = 0.97;
+                ShowSequence(SleepFrames, 410);
                 ShowBubble("Z", 2);
                 break;
             case PetAction.LockIntro:
+            case PetAction.LockFeedback:
                 ApplyPoseWithTransition(_frame % 4 < 2 ? PetPose.Guard : PetPose.Wave);
                 CatTranslate.X = 0;
                 CatTranslate.Y = -3;
@@ -297,7 +406,10 @@ public partial class PetWindow : Window
                 ApplyPoseWithTransition(PetPose.Guard);
                 CatTranslate.X = _frame % 32 < 16 ? -1 : 1;
                 CatTranslate.Y = 0;
-                ShowBubble(_strings.PetBubbleGuard, 2);
+                if (!_appearance.Quiet)
+                {
+                    ShowBubble(_strings.PetBubbleGuard, 2);
+                }
                 break;
             case PetAction.UnlockWake:
                 ApplyPoseWithTransition(_frame % 6 < 3 ? PetPose.Sit : PetPose.Stretch);
@@ -321,22 +433,27 @@ public partial class PetWindow : Window
         }
     }
 
+    private void StartGuard()
+    {
+        StartAction(PetAction.Guard, PetPriority.System, TimeSpan.FromDays(1), _strings.PetBubbleGuard, "LOCK");
+    }
+
     private void CompleteAction()
     {
         if (_currentAction == PetAction.LockIntro)
         {
-            if (_lockAfterIntro)
+            _appState.Lock();
+            if (_appState.CurrentState != LockState.Locked)
             {
-                _lockAfterIntro = false;
-                _skipNextLockedIntro = true;
-                _appState.Lock();
+                ReturnToIdle();
             }
+            return;
+        }
 
-            if (_appState.CurrentState == LockState.Locked)
-            {
-                StartAction(PetAction.Guard, PetPriority.System, TimeSpan.FromDays(1), _strings.PetBubbleGuard, "LOCK");
-                return;
-            }
+        if (_currentAction == PetAction.LockFeedback && _appState.CurrentState == LockState.Locked)
+        {
+            StartGuard();
+            return;
         }
 
         if (_currentAction == PetAction.UnlockWake || _currentAction == PetAction.Land)
@@ -377,7 +494,7 @@ public partial class PetWindow : Window
         _currentPriority = priority;
         _actionStartedAt = DateTime.UtcNow;
         _actionEndsAt = DateTime.UtcNow + duration;
-        if (!string.IsNullOrWhiteSpace(bubble))
+        if (!_appearance.Quiet && !string.IsNullOrWhiteSpace(bubble))
         {
             ShowBubble(bubble, Math.Max(3, (int)(duration.TotalMilliseconds / FrameMilliseconds)));
         }
@@ -403,16 +520,36 @@ public partial class PetWindow : Window
         bool shouldLock = _tripleClickLockRequested?.Invoke() ?? true;
         if (shouldLock)
         {
-            StartLockIntro();
+            RequestLock();
             return;
         }
 
         StartAction(PetAction.EarWiggle, PetPriority.User, TimeSpan.FromMilliseconds(700), _strings.PetBubbleCurious, "?");
     }
 
-    private void StartLockIntro()
+    public void CancelPendingLock()
     {
-        _lockAfterIntro = true;
+        if (_currentAction == PetAction.LockIntro)
+        {
+            SpeechBubble.Visibility = Visibility.Collapsed;
+            EffectText.Opacity = 0;
+            ReturnToIdle();
+        }
+    }
+
+    private void RequestLock()
+    {
+        if (_appState.CurrentState == LockState.Locked)
+        {
+            return;
+        }
+
+        if (_isAnimationPaused || !_appState.Ready)
+        {
+            _appState.Lock();
+            return;
+        }
+
         StartAction(PetAction.LockIntro, PetPriority.System, TimeSpan.FromMilliseconds(850), _strings.PetBubbleGuard, "LOCK");
     }
 
@@ -488,7 +625,17 @@ public partial class PetWindow : Window
                 action = PetAction.Lick;
                 duration = TimeSpan.FromSeconds(2);
             }
-            else if (weighted < 85 && IsOffCooldown(PetAction.Wave, TimeSpan.FromSeconds(45)))
+            else if (weighted < 72 && IsOffCooldown(PetAction.Roll, TimeSpan.FromMinutes(2)))
+            {
+                action = PetAction.Roll;
+                duration = TimeSpan.FromMilliseconds(1500);
+            }
+            else if (weighted < 80 && IsOffCooldown(PetAction.LieDown, TimeSpan.FromSeconds(45)))
+            {
+                action = PetAction.LieDown;
+                duration = TimeSpan.FromSeconds(5);
+            }
+            else if (weighted < 90 && IsOffCooldown(PetAction.Wave, TimeSpan.FromSeconds(45)))
             {
                 action = PetAction.Wave;
                 duration = TimeSpan.FromMilliseconds(1100);
@@ -508,8 +655,9 @@ public partial class PetWindow : Window
 
     private void UpdateMouseProximity()
     {
-        WpfPoint mouse = new(Forms.Control.MousePosition.X, Forms.Control.MousePosition.Y);
-        WpfPoint center = new(Left + Width / 2, Top + Height / 2);
+        var cursor = Forms.Control.MousePosition;
+        WpfPoint mouse = PointFromScreen(new WpfPoint(cursor.X, cursor.Y));
+        WpfPoint center = new(Width / 2, Height / 2);
         double dx = mouse.X - center.X;
         double dy = mouse.Y - center.Y;
         double distance = Math.Sqrt(dx * dx + dy * dy);
@@ -556,6 +704,7 @@ public partial class PetWindow : Window
 
     private void ShowBubble(string text, int frames)
     {
+        if (_appearance.Quiet && _appState.CurrentState == LockState.Normal) return;
         MoodText.Text = text;
         SpeechBubble.Visibility = Visibility.Visible;
         SpeechBubble.Opacity = 0.96;
@@ -564,6 +713,10 @@ public partial class PetWindow : Window
 
     private void ShowEffect(string text, int frames)
     {
+        if (_appearance.Quiet && _appState.CurrentState == LockState.Normal)
+        {
+            return;
+        }
         EffectText.Text = text;
         EffectText.Opacity = 1;
         _effectEndsAt = DateTime.UtcNow.AddMilliseconds(frames * FrameMilliseconds);
@@ -588,7 +741,7 @@ public partial class PetWindow : Window
             SpeechBubble.Visibility = Visibility.Collapsed;
         }
 
-        if (EffectText.Opacity > 0 && now >= _effectEndsAt)
+        if ((EffectText.Opacity > 0 || SparkA.Opacity > 0) && now >= _effectEndsAt)
         {
             EffectText.Opacity = 0;
             SparkA.Opacity = 0;
@@ -622,9 +775,25 @@ public partial class PetWindow : Window
         ApplyPose(pose);
     }
 
-    private static Dictionary<PetPose, ImageSource> LoadSprites()
+    private static readonly PetPose[] GroomFrames = [PetPose.Seated, PetPose.Paw, PetPose.Licking, PetPose.Paw,
+        PetPose.Licking, PetPose.Paw, PetPose.Licking, PetPose.Paw, PetPose.Seated];
+    private static readonly PetPose[] RollFrames = [PetPose.Side, PetPose.Turn, PetPose.Belly,
+        PetPose.TurnBack, PetPose.OtherSide, PetPose.Rise];
+    private static readonly PetPose[] RestFrames = [PetPose.Crouch, PetPose.Drowsy, PetPose.Crouch];
+    private static readonly PetPose[] SleepFrames = [PetPose.Crouch, PetPose.Drowsy, PetPose.Asleep];
+
+    private void ShowSequence(PetPose[] frames, int frameTime)
     {
-        return new Dictionary<PetPose, ImageSource>
+        int step = (int)((DateTime.UtcNow - _actionStartedAt).TotalMilliseconds / frameTime);
+        ApplyPose(frames[Math.Clamp(step, 0, frames.Length - 1)]);
+        CatTranslate.X = 0;
+        CatTranslate.Y = 0;
+    }
+
+    private Dictionary<PetPose, ImageSource> LoadSprites(string skin)
+    {
+        ImageSource LoadSprite(string name) => Controls.PixelArtwork.ApplyCoat(ReadSprite(name), skin);
+        var sprites = new Dictionary<PetPose, ImageSource>
         {
             [PetPose.Idle] = LoadSprite("cat-idle.png"),
             [PetPose.Sit] = LoadSprite("cat-sit.png"),
@@ -632,9 +801,27 @@ public partial class PetWindow : Window
             [PetPose.Stretch] = LoadSprite("cat-stretch.png"),
             [PetPose.Guard] = LoadSprite("cat-guard.png")
         };
+        // Keep the paw baseline fixed even though the drawings shift within the sheet.
+        AddFrames("cat-rest.png", PetPose.Crouch, [(53,58), (555,60), (1049,70), (58,568), (554,568), (1056,568)]);
+        AddFrames("cat-roll.png", PetPose.Side, [(51,44), (559,44), (1056,44), (62,534), (548,534), (1045,534)]);
+        return sprites;
+
+        void AddFrames(string fileName, PetPose first, (int X, int Y)[] origins)
+        {
+            var sheet = ReadSprite(fileName);
+            for (int i = 0; i < origins.Length; i++)
+            {
+                var (x, y) = origins[i];
+                var crop = new CroppedBitmap(sheet, new Int32Rect(x, y, 416, 390));
+                var frame = new TransformedBitmap(crop, new ScaleTransform(0.35, 0.35));
+                frame.Freeze();
+                sprites[first + i] = Controls.PixelArtwork.ApplyCoat(frame, skin);
+            }
+        }
     }
 
-    private static ImageSource LoadSprite(string fileName)
+
+    private static BitmapImage ReadSprite(string fileName)
     {
         BitmapImage image = new();
         image.BeginInit();
@@ -650,6 +837,7 @@ public partial class PetWindow : Window
         MarkUserActivity();
         if (_appState.CurrentState == LockState.Locked)
         {
+            _singleClickTimer.Stop();
             _appState.Unlock();
             e.Handled = true;
             return;
@@ -755,20 +943,33 @@ public partial class PetWindow : Window
 
         _isDragging = false;
         SnapToEdges();
+        ReportPosition();
         ForceAction(PetAction.Land, PetPriority.User, TimeSpan.FromMilliseconds(760), string.Empty, "*");
     }
 
     private void LockMenuItem_Click(object sender, RoutedEventArgs e)
     {
         PetMenuPopup.IsOpen = false;
-        StartLockIntro();
+        if (_appState.CurrentState == LockState.Locked)
+        {
+            _appState.Unlock();
+        }
+        else
+        {
+            RequestLock();
+        }
+    }
+
+    private void Dress_Click(object sender, RoutedEventArgs e)
+    {
+        PetMenuPopup.IsOpen = false;
+        DressRequested?.Invoke();
     }
 
     private void SettingsMenuItem_Click(object sender, RoutedEventArgs e)
     {
         PetMenuPopup.IsOpen = false;
         _settingsRequested?.Invoke();
-        NotifySettingsOpened();
     }
 
     private void PauseAnimationMenuItem_Click(object sender, RoutedEventArgs e)
@@ -776,7 +977,18 @@ public partial class PetWindow : Window
         PetMenuPopup.IsOpen = false;
         _isAnimationPaused = !_isAnimationPaused;
         UpdateMenuText();
-        if (!_isAnimationPaused)
+        if (_isAnimationPaused)
+        {
+            if (_currentAction == PetAction.LockIntro)
+            {
+                CompleteAction();
+            }
+        }
+        else if (_appState.CurrentState == LockState.Locked)
+        {
+            StartGuard();
+        }
+        else
         {
             ReturnToIdle();
         }
@@ -786,6 +998,7 @@ public partial class PetWindow : Window
     {
         PetMenuPopup.IsOpen = false;
         Topmost = !Topmost;
+        TopmostRequested?.Invoke(Topmost);
         UpdateMenuText();
     }
 
@@ -814,16 +1027,28 @@ public partial class PetWindow : Window
         _nextRandomActionAt = DateTime.UtcNow.AddSeconds(_random.Next(4, 9));
     }
 
+    private Rect CurrentWorkArea()
+    {
+        var transform = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
+        var center = transform.Transform(new WpfPoint(Left + Width / 2, Top + Height / 2));
+        var point = _isDragging ? Forms.Control.MousePosition : new System.Drawing.Point((int)center.X, (int)center.Y);
+        var screen = Forms.Screen.FromPoint(point);
+        var bounds = screen.WorkingArea;
+        transform.Invert();
+        return new Rect(transform.Transform(new WpfPoint(bounds.Left, bounds.Top)),
+            transform.Transform(new WpfPoint(bounds.Right, bounds.Bottom)));
+    }
+
     private void KeepNearWorkArea()
     {
-        Rect area = SystemParameters.WorkArea;
-        Left = Math.Clamp(Left, area.Left - Width * 0.35, area.Right - Width * 0.65);
-        Top = Math.Clamp(Top, area.Top, area.Bottom - Height * 0.45);
+        Rect area = CurrentWorkArea();
+        Left = Math.Clamp(Left, area.Left, Math.Max(area.Left, area.Right - Width));
+        Top = Math.Clamp(Top, area.Top, Math.Max(area.Top, area.Bottom - Height));
     }
 
     private void SnapToEdges()
     {
-        Rect area = SystemParameters.WorkArea;
+        Rect area = CurrentWorkArea();
         const double snap = 26;
         if (Math.Abs(Left - area.Left) < snap)
         {
@@ -846,7 +1071,9 @@ public partial class PetWindow : Window
         Sit,
         Wave,
         Stretch,
-        Guard
+        Guard,
+        Crouch, Drowsy, Asleep, Seated, Paw, Licking,
+        Side, Turn, Belly, TurnBack, OtherSide, Rise
     }
 
     private enum PetAction
@@ -856,6 +1083,8 @@ public partial class PetWindow : Window
         LookRight,
         EarWiggle,
         Lick,
+        Roll,
+        LieDown,
         Yawn,
         Stretch,
         Sit,
@@ -863,7 +1092,8 @@ public partial class PetWindow : Window
         Wave,
         Typing,
         SaveSuccess,
-        LockIntro,
+        LockIntro,    // Pet request waiting for the intro to finish.
+        LockFeedback, // Already locked through another entry point.
         Guard,
         UnlockWake,
         Dragging,

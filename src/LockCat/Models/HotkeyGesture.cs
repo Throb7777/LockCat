@@ -7,6 +7,16 @@ public sealed record HotkeyGesture(Key Key, ModifierKeys Modifiers)
     public static HotkeyGesture DefaultLock { get; } = new(Key.K, ModifierKeys.Control | ModifierKeys.Alt);
     public static HotkeyGesture DefaultUnlock { get; } = new(Key.P, ModifierKeys.Control | ModifierKeys.Alt);
 
+    public bool IsValid()
+    {
+        const ModifierKeys allowed = ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Shift | ModifierKeys.Windows;
+        return Modifiers != ModifierKeys.None && (Modifiers & ~allowed) == 0
+            && Parts().Count <= 3 && Enum.IsDefined(Key)
+            && Key is not (Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt
+                or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin or Key.System)
+            && KeyInterop.VirtualKeyFromKey(Key) != 0;
+    }
+
     public override string ToString()
     {
         return string.Join("+", Parts());

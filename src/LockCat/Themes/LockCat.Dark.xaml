@@ -17,6 +17,11 @@
     <Color x:Key="LcSuccessColor">#68C45C</Color>
     <Color x:Key="LcWindowTitleColor">#2B231E</Color>
 
+    <RadialGradientBrush x:Key="LcSettingsBackground" Center="0.48,0.48" GradientOrigin="0.48,0.48" RadiusX="0.74" RadiusY="0.86">
+        <GradientStop Color="{StaticResource LcCardColor}" Offset="0"/>
+        <GradientStop Color="{StaticResource LcPageColor}" Offset="0.60"/>
+        <GradientStop Color="{StaticResource LcPageSoftColor}" Offset="1"/>
+    </RadialGradientBrush>
     <SolidColorBrush x:Key="LcPageBrush" Color="{StaticResource LcPageColor}"/>
     <SolidColorBrush x:Key="LcPageSoftBrush" Color="{StaticResource LcPageSoftColor}"/>
     <SolidColorBrush x:Key="LcCardBrush" Color="{StaticResource LcCardColor}"/>
@@ -33,4 +38,9 @@
     <SolidColorBrush x:Key="LcErrorBrush" Color="{StaticResource LcErrorColor}"/>
     <SolidColorBrush x:Key="LcSuccessBrush" Color="{StaticResource LcSuccessColor}"/>
     <SolidColorBrush x:Key="LcWindowTitleBrush" Color="{StaticResource LcWindowTitleColor}"/>
+    <LinearGradientBrush x:Key="LcChromeBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#4A382B" Offset="0"/>
+        <GradientStop Color="#35291F" Offset="0.54"/>
+        <GradientStop Color="#684724" Offset="1"/>
+    </LinearGradientBrush>
 </ResourceDictionary>
